@@ -7,7 +7,6 @@ import os
 
 # Initialize Firebase
 if not firebase_admin._apps:
-    # cred = credentials.Certificate("backend/firebase_credentials.json")
     cred = credentials.Certificate("firebase_credentials.json")
     firebase_admin.initialize_app(cred)
 db = firestore.client()
@@ -49,16 +48,22 @@ def extract_sections(text):
 def process_document(document_content, is_pdf=False, user_id="test_user", doc_name="test_doc"):
     """Process document, store PDF and sections in Firestore."""
     try:
-        # Extract text from PDF or use raw text
+        # Validate PDF size if applicable
         if is_pdf:
+            file_size_mb = os.path.getsize(document_content) / (1024 * 1024)
+            if file_size_mb > 5:
+                raise ValueError("PDF exceeds 5 MB limit")
             with pdfplumber.open(document_content) as pdf:
                 text = "".join(page.extract_text() or "" for page in pdf.pages)
-            # Convert PDF to base64
             with open(document_content, "rb") as f:
                 pdf_base64 = base64.b64encode(f.read()).decode("utf-8")
         else:
             text = document_content
-            pdf_base64 = None  # No PDF file for text input
+            pdf_base64 = None
+
+        # Check base64 size (Firestore 1 MB/doc limit)
+        if pdf_base64 and len(pdf_base64) > 1_000_000:
+            raise ValueError("Encoded PDF exceeds Firestore 1 MB limit")
 
         # Clean text
         cleaned_text = clean_text(text)
