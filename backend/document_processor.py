@@ -1,0 +1,89 @@
+import re
+import pdfplumber
+import firebase_admin
+from firebase_admin import credentials, firestore
+import base64
+import os
+
+# Initialize Firebase
+if not firebase_admin._apps:
+    # cred = credentials.Certificate("backend/firebase_credentials.json")
+    cred = credentials.Certificate("firebase_credentials.json")
+    firebase_admin.initialize_app(cred)
+db = firestore.client()
+
+def clean_text(text):
+    """Remove OCR noise and headers."""
+    text = re.sub(r'\b(\w+)( \1)+\b', r'\1', text, flags=re.IGNORECASE)
+    text = re.sub(r'Bajaj Allianz General Insurance Co\. Ltd\.|GLOBAL HEALTH CARE', '', text, flags=re.IGNORECASE)
+    return text.strip()
+
+def extract_sections(text):
+    """Split text into numbered sections or paragraphs."""
+    sections = []
+    lines = text.split('\n')
+    current_section = ""
+    section_number = None
+    section_counter = 1
+
+    for line in lines:
+        line = line.strip()
+        match = re.match(r'^(\d+)\.\s+(.+)', line)
+        if match:
+            if current_section:
+                sections.append({"section_id": f"clause_{section_number}", "text": current_section.strip()})
+            section_number = match.group(1)
+            current_section = match.group(2)
+        elif line and not re.match(r'^\s*$', line):
+            current_section += " " + line
+        else:
+            if current_section:
+                sections.append({"section_id": f"clause_{section_number or section_counter}", "text": current_section.strip()})
+                section_counter += 1
+                current_section = ""
+    if current_section:
+        sections.append({"section_id": f"clause_{section_number or section_counter}", "text": current_section.strip()})
+
+    return sections
+
+def process_document(document_content, is_pdf=False, user_id="test_user", doc_name="test_doc"):
+    """Process document, store PDF and sections in Firestore."""
+    try:
+        # Extract text from PDF or use raw text
+        if is_pdf:
+            with pdfplumber.open(document_content) as pdf:
+                text = "".join(page.extract_text() or "" for page in pdf.pages)
+            # Convert PDF to base64
+            with open(document_content, "rb") as f:
+                pdf_base64 = base64.b64encode(f.read()).decode("utf-8")
+        else:
+            text = document_content
+            pdf_base64 = None  # No PDF file for text input
+
+        # Clean text
+        cleaned_text = clean_text(text)
+
+        # Extract sections
+        sections = extract_sections(cleaned_text)
+
+        # Store PDF in Firestore (if applicable)
+        if pdf_base64:
+            doc_ref = db.collection("users").document(user_id).collection("documents").document()
+            doc_ref.set({
+                "name": doc_name,
+                "data": pdf_base64,
+                "uploaded_at": firestore.SERVER_TIMESTAMP
+            })
+
+        # Store sections in Firestore
+        for section in sections:
+            section_ref = db.collection("users").document(user_id).collection("sections").document(section["section_id"])
+            section_ref.set({
+                "section_id": section["section_id"],
+                "text": section["text"],
+                "doc_name": doc_name
+            })
+
+        return sections
+    except Exception as e:
+        raise Exception(f"Error processing document: {str(e)}")
