@@ -45,8 +45,15 @@ def extract_sections(text):
 
     return sections
 
+def split_base64(data, max_size=1_000_000):
+    """Split base64 data into chunks < max_size bytes."""
+    chunks = []
+    for i in range(0, len(data), max_size):
+        chunks.append(data[i:i + max_size])
+    return chunks
+
 def process_document(document_content, is_pdf=False, user_id="test_user", doc_name="test_doc"):
-    """Process document, store PDF and sections in Firestore."""
+    """Process document, store PDF and sections in Firestore with splitting for >1 MB."""
     try:
         # Validate PDF size if applicable
         if is_pdf:
@@ -56,29 +63,41 @@ def process_document(document_content, is_pdf=False, user_id="test_user", doc_na
             with pdfplumber.open(document_content) as pdf:
                 text = "".join(page.extract_text() or "" for page in pdf.pages)
             with open(document_content, "rb") as f:
-                pdf_base64 = base64.b64encode(f.read()).decode("utf-8")
+                pdf_data = f.read()
+                pdf_base64 = base64.b64encode(pdf_data).decode("utf-8")
+
+            # Split if base64 exceeds 1 MB
+            if len(pdf_base64) > 1_000_000:
+                chunks = split_base64(pdf_base64)
+                doc_ref = db.collection("users").document(user_id).collection("documents").document(doc_name)
+                doc_ref.set({
+                    "name": doc_name,
+                    "chunk_count": len(chunks),
+                    "uploaded_at": firestore.SERVER_TIMESTAMP
+                })
+                for i, chunk in enumerate(chunks):
+                    chunk_ref = db.collection("users").document(user_id).collection("documents").document(f"{doc_name}_chunk_{i}")
+                    chunk_ref.set({
+                        "data": chunk,
+                        "chunk_index": i,
+                        "total_chunks": len(chunks)
+                    })
+            else:
+                doc_ref = db.collection("users").document(user_id).collection("documents").document(doc_name)
+                doc_ref.set({
+                    "name": doc_name,
+                    "data": pdf_base64,
+                    "uploaded_at": firestore.SERVER_TIMESTAMP
+                })
         else:
             text = document_content
             pdf_base64 = None
-
-        # Check base64 size (Firestore 1 MB/doc limit)
-        if pdf_base64 and len(pdf_base64) > 1_000_000:
-            raise ValueError("Encoded PDF exceeds Firestore 1 MB limit")
 
         # Clean text
         cleaned_text = clean_text(text)
 
         # Extract sections
         sections = extract_sections(cleaned_text)
-
-        # Store PDF in Firestore (if applicable)
-        if pdf_base64:
-            doc_ref = db.collection("users").document(user_id).collection("documents").document()
-            doc_ref.set({
-                "name": doc_name,
-                "data": pdf_base64,
-                "uploaded_at": firestore.SERVER_TIMESTAMP
-            })
 
         # Store sections in Firestore
         for section in sections:
