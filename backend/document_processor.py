@@ -12,9 +12,9 @@ if not firebase_admin._apps:
 db = firestore.client()
 
 def clean_text(text):
-    """Remove OCR noise and headers."""
+    """Remove OCR noise and generic headers."""
     text = re.sub(r'\b(\w+)( \1)+\b', r'\1', text, flags=re.IGNORECASE)
-    text = re.sub(r'Bajaj Allianz General Insurance Co\. Ltd\.|GLOBAL HEALTH CARE', '', text, flags=re.IGNORECASE)
+    text = re.sub(r'Insurance Co\. Ltd\.|GLOBAL HEALTH CARE', '', text, flags=re.IGNORECASE)
     return text.strip()
 
 def extract_sections(text):
