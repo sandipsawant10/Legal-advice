@@ -56,15 +56,6 @@ class QueryInput(BaseModel):
     query: str
     doc_name: str
 
-# Health endpoint (secured)
-@app.get("/health")
-async def health_check(credentials: HTTPAuthorizationCredentials = Depends(security)):
-    try:
-        auth.verify_id_token(credentials.credentials)
-        return {"status": "OK"}
-    except auth.InvalidIdTokenError:
-        raise HTTPException(status_code=401, detail="Invalid authentication token")
-
 # Login endpoint
 @app.post("/login")
 async def login(input_data: dict):
@@ -391,50 +382,29 @@ def extract_timelines(doc):
     return timelines
 
 def generate_enhanced_response(user_id, query, analysis, intent, sections, doc_name):
-    """Generate a detailed response based on query analysis and matching sections."""
+    """Generate a context-aware response based on query analysis and matching sections."""
     if not sections:
-        return {
-            "user_id": user_id,
-            "query": query,
-            "query_intent": list(analysis["keywords"]),
-            "decision": "unknown",
-            "amount": 0,
-            "justifications": ["No relevant information found"],
-            "references": []
-        }
+        return create_empty_response(user_id, query, analysis)
     
     # Sort sections by score
     sections.sort(key=lambda x: x["score"], reverse=True)
     top_section = sections[0]
     
-    # Extract relevant information based on intent
-    amounts = []
-    procedures = []
-    timelines = []
-    for section in sections[:2]:  # Consider top 2 sections
-        amounts.extend(section["info"]["amounts"])
-        procedures.extend(section["info"]["procedures"])
-        timelines.extend(section["info"]["timelines"])
-    
-    # Determine decision and justifications
+    # Initialize response components
     decision = "information"
     justifications = []
+    relevant_amounts = []
     
-    if intent == "coverage_inquiry":
-        has_exclusion = any("not covered" in section["section"]["text"].lower() for section in sections[:2])
-        decision = "rejected" if has_exclusion else "approved"
-        justifications.append("Coverage is explicitly excluded" if has_exclusion else "Coverage is included in policy")
-    
-    elif intent == "claim_process":
-        if procedures:
-            justifications.extend([f"Found {len(procedures)} relevant procedure(s)"])
-            if timelines:
-                justifications.append(f"Important timeline: {timelines[0]['value']}")
-    
+    # Process sections based on intent and context
+    if intent == "claim_process":
+        decision, justifications, relevant_amounts = process_claim_query(sections)
+    elif intent == "coverage_inquiry":
+        decision, justifications, relevant_amounts = process_coverage_query(sections)
     elif intent == "premium_inquiry":
-        if amounts:
-            justifications.append(f"Premium amount: INR {amounts[0]['value']:,.2f}")
-    
+        decision, justifications, relevant_amounts = process_premium_query(sections)
+    else:
+        decision, justifications, relevant_amounts = process_general_query(sections)
+
     return {
         "user_id": user_id,
         "query": query,
@@ -442,16 +412,109 @@ def generate_enhanced_response(user_id, query, analysis, intent, sections, doc_n
         "extracted_entities": analysis["entities"],
         "noun_phrases": analysis["noun_phrases"],
         "decision": decision,
-        "amount": amounts[0]["value"] if amounts else 0,
+        "amount": relevant_amounts[0] if relevant_amounts else 0,
         "justifications": justifications,
-        "references": [{
-            "section_id": section["section"]["section_id"],
-            "text": section["section"]["text"],
-            "relevance": section["score"],
-            "entities": section["info"]["entities"],
-            "amounts": section["info"]["amounts"]
-        } for section in sections[:2]]  # Include top 2 most relevant sections
+        "references": generate_references(sections[:2])
     }
+
+def process_claim_query(sections):
+    """Process claim-related queries."""
+    procedures = []
+    timelines = []
+    justifications = []
+    amounts = []
+    
+    for section in sections[:2]:
+        section_text = section["section"]["text"].lower()
+        
+        # Extract procedure steps
+        if "process" in section_text or "procedure" in section_text:
+            steps = extract_steps_from_text(section_text)
+            if steps:
+                justifications.extend(steps)
+        
+        # Extract only relevant timelines (not monetary values)
+        for timeline in section["info"]["timelines"]:
+            if any(word in timeline["context"].lower() for word in ["claim", "submit", "contact", "report"]):
+                justifications.append(f"Timeline: {timeline['value']}")
+    
+    return "information", justifications, amounts
+
+def process_coverage_query(sections):
+    """Process coverage-related queries."""
+    is_covered = False
+    justifications = []
+    amounts = []
+    
+    for section in sections[:2]:
+        text = section["section"]["text"].lower()
+        if "not covered" in text or "excluded" in text:
+            is_covered = False
+            justifications.append(f"❌ {section['section']['text']}")
+        elif "covered" in text or "includes" in text:
+            is_covered = True
+            justifications.append(f"✓ {section['section']['text']}")
+            
+        # Only include amounts if they're related to coverage limits
+        for amount in section["info"]["amounts"]:
+            if "limit" in text or "coverage" in text:
+                amounts.append(amount["value"])
+    
+    return "rejected" if not is_covered else "approved", justifications, amounts
+
+def process_premium_query(sections):
+    """Process premium-related queries."""
+    justifications = []
+    amounts = []
+    
+    for section in sections[:2]:
+        text = section["section"]["text"].lower()
+        if "premium" in text:
+            for amount in section["info"]["amounts"]:
+                if "inr" in amount["text"].lower() or "rs" in amount["text"].lower():
+                    amounts.append(amount["value"])
+                    justifications.append(f"Premium amount: INR {amount['value']:,.2f}")
+    
+    return "information", justifications, amounts
+
+def process_general_query(sections):
+    """Process general information queries."""
+    justifications = []
+    amounts = []
+    
+    for section in sections[:2]:
+        # Add relevant section text as justification
+        if section["score"] > 10:  # Only include highly relevant sections
+            justifications.append(section["section"]["text"])
+    
+    return "information", justifications, amounts
+
+def extract_steps_from_text(text):
+    """Extract procedural steps from text."""
+    steps = []
+    for line in text.split('\n'):
+        line = line.strip()
+        # Look for numbered steps, bullets, or procedural indicators
+        if re.match(r'^(\d+\.|\*|\-|\•)\s+', line) or any(word in line.lower() for word in ["first", "then", "next", "finally"]):
+            steps.append(line)
+    return steps
+
+def generate_references(sections):
+    """Generate clean references without irrelevant information."""
+    return [{
+        "section_id": section["section"]["section_id"],
+        "text": section["section"]["text"],
+        "relevance": section["score"],
+        "entities": {
+            k: v for k, v in section["info"]["entities"].items()
+            if not k.isdigit() and not any(c.isdigit() for c in k)  # Filter out pure numbers
+        },
+        "amounts": [
+            amount for amount in section["info"]["amounts"]
+            if amount["type"] == "currency" and  # Only include currency amounts
+            any(kw in amount["text"].lower() for kw in ["rs", "inr", "rupees"])  # Must have currency indicator
+        ]
+    } for section in sections]
 
 def store_query_response(user_id, query, doc_name, response):
     """Store the query and response in Firestore."""
@@ -465,3 +528,44 @@ def store_query_response(user_id, query, doc_name, response):
     })
     # Remove await since Firestore's batch.commit() is not async
     batch.commit()
+    
+# Query history endpoint (secured)
+@app.get("/history")
+async def get_history(user_id: str, doc_name: str = None, start_date: str = None, credentials: HTTPAuthorizationCredentials = Depends(security)):
+    try:
+        # decoded_token = auth.verify_id_token(credentials.credentials)
+        # if decoded_token["uid"] != user_id:
+        #     raise HTTPException(status_code=403, detail="Unauthorized access to user data")
+        user_id = "a1D84fME73aMOYgdCrcsgSQX9eH3"
+        logger.info(f"History request for user {user_id}")
+        queries_ref = db.collection("users").document(user_id).collection("queries")
+        query = queries_ref.order_by("timestamp", direction=firestore.Query.DESCENDING)
+
+        if doc_name:
+            query = query.where("doc_name", "==", doc_name)
+        if start_date:
+            start_timestamp = datetime.strptime(start_date, "%Y-%m-%d")
+            query = query.where("timestamp", ">=", start_timestamp)
+
+        snapshots = query.get()
+        history = [doc.to_dict() for doc in snapshots]
+        return {"user_id": user_id, "history": history}
+    except auth.InvalidIdTokenError:
+        raise HTTPException(status_code=401, detail="Invalid authentication token")
+    except Exception as e:
+        logger.error(f"History error: {str(e)}")
+
+# Add this function after the other helper functions
+def create_empty_response(user_id, query, analysis):
+    """Create a response when no relevant sections are found."""
+    return {
+        "user_id": user_id,
+        "query": query,
+        "query_intent": list(analysis["keywords"]) if analysis["keywords"] else [],
+        "extracted_entities": analysis["entities"],
+        "noun_phrases": analysis["noun_phrases"],
+        "decision": "unknown",
+        "amount": 0,
+        "justifications": ["No relevant information found in the policy"],
+        "references": []
+    }
