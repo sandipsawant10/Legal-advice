@@ -9,12 +9,27 @@ import shutil
 import logging
 import re
 from datetime import datetime
+import spacy
+from spacy.matcher import PhraseMatcher
 
 app = FastAPI()
 security = HTTPBearer()
 db = firestore.client()
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+
+# Load spaCy model
+nlp = spacy.load("en_core_web_sm")
+
+# Define common insurance terms and their categories
+INSURANCE_TERMS = {
+    "coverage": ["cover", "coverage", "covered", "insure", "insurance", "protect", "protection"],
+    "claims": ["claim", "process", "procedure", "file", "submit", "reimburse", "reimbursement"],
+    "benefits": ["benefit", "payout", "compensation", "amount", "sum"],
+    "exclusions": ["exclude", "exclusion", "not covered", "exception", "exempt"],
+    "medical": ["hospital", "treatment", "medical", "surgery", "doctor", "emergency"],
+    "accident": ["accident", "injury", "damage", "crash", "collision"],
+}
 
 # Input models
 class QueryInput(BaseModel):
@@ -55,7 +70,13 @@ async def upload_document(file: UploadFile = File(...), doc_name: str = Form(...
             shutil.copyfileobj(file.file, buffer)
 
         sections = process_document(temp_path, is_pdf=True, user_id=user_id, doc_name=doc_name)
-
+         # Store the document with sections
+        doc_ref = db.collection("users").document(user_id).collection("documents").document(doc_name)
+        doc_ref.set({
+            "doc_name": doc_name,
+            "sections": sections,
+            "timestamp": firestore.SERVER_TIMESTAMP
+        })
         os.remove(temp_path)
         return {"user_id": user_id, "doc_name": doc_name, "sections": sections}
     except auth.InvalidIdTokenError:
@@ -70,112 +91,110 @@ async def upload_document(file: UploadFile = File(...), doc_name: str = Form(...
 async def process_query(input_data: QueryInput, credentials: HTTPAuthorizationCredentials = Depends(security)):
     try:
         user_id = "a1D84fME73aMOYgdCrcsgSQX9eH3"
-        query = input_data.query.strip().lower()
+        query = input_data.query.strip()
         doc_name = input_data.doc_name.strip()
 
-        if not query or not doc_name:
-            raise HTTPException(status_code=400, detail="Query and doc_name are required")
+        # Process query with spaCy
+        query_doc = nlp(query.lower())
+        
+        # Extract important words (nouns, verbs, adjectives)
+        query_keywords = {token.text for token in query_doc if token.pos_ in ['NOUN', 'VERB', 'ADJ']}
+        
+        # Create phrase matcher for insurance terms
+        matcher = PhraseMatcher(nlp.vocab)
+        for category, terms in INSURANCE_TERMS.items():
+            patterns = [nlp(text) for text in terms]
+            matcher.add(category, patterns)
 
-        # Fetch sections directly from Firestore
+        # Find matches in query
+        matches = matcher(query_doc)
+        query_categories = set()
+        for match_id, start, end in matches:
+            query_categories.add(nlp.vocab.strings[match_id])
+
+        # Fetch sections
         sections_ref = db.collection("users").document(user_id).collection("sections")
-        sections_query = sections_ref.where("doc_name", "==", doc_name)
-        sections_docs = sections_query.get()
+        sections_docs = sections_ref.where("doc_name", "==", doc_name).get()
         
         if not sections_docs:
             return {
                 "user_id": user_id,
-                "query": input_data.query,
-                "parsed_query": {},
-                "decision": "rejected",
+                "query": query,
+                "query_intent": list(query_categories),
+                "decision": "unknown",
                 "amount": 0,
                 "justifications": [f"No sections found for document {doc_name}"],
                 "references": []
             }
 
-        # Convert section documents to list of sections
         sections = [{"section_id": doc.id, "text": doc.to_dict()["text"]} for doc in sections_docs]
-
-        # Build coverage rules from sections
-        coverage_rules = {}
+        
+        # Process sections with spaCy and find most relevant
+        relevant_sections = []
         for section in sections:
-            section_text = section["text"].lower()
+            section_doc = nlp(section["text"].lower())
             
-            # Check for exclusions first
-            if "not covered" in section_text or "exclude" in section_text:
-                exclusion_matches = re.findall(r'(?:not covered|excludes?)[:]?\s*([\w\s,]+?)(?:\.|$)', section_text)
-                for match in exclusion_matches:
-                    exclusion = match.strip()
-                    if exclusion:
-                        keywords = set(re.findall(r'\w{3,}', exclusion))
-                        coverage_rules[exclusion] = {
-                            "keywords": list(keywords),
-                            "coverage": False,
-                            "amount": 0,
-                            "exclusions": [],
-                            "section": section
-                        }
+            # Check for direct keyword matches
+            section_keywords = {token.text for token in section_doc if token.pos_ in ['NOUN', 'VERB', 'ADJ']}
+            keyword_overlap = query_keywords & section_keywords
             
-            # Check for coverages
-            if "cover" in section_text:
-                cover_matches = re.findall(r'(?:covers?|coverage)[:]?\s*([\w\s,]+?)(?:\.|$)', section_text)
-                for match in cover_matches:
-                    coverage = match.strip()
-                    if coverage:
-                        keywords = set(re.findall(r'\w{3,}', coverage))
-                        coverage_rules[coverage] = {
-                            "keywords": list(keywords),
-                            "coverage": True,
-                            "amount": 0,
-                            "exclusions": [],
-                            "section": section
-                        }
+            # Check for insurance term category matches
+            section_matches = matcher(section_doc)
+            section_categories = {nlp.vocab.strings[match_id] for match_id, _, _ in section_matches}
+            category_overlap = query_categories & section_categories
+            
+            # Calculate relevance score
+            relevance_score = len(keyword_overlap) + len(category_overlap) * 2
+            
+            if relevance_score > 0:
+                relevant_sections.append({
+                    "section": section,
+                    "score": relevance_score,
+                    "categories": list(section_categories)
+                })
 
-        # Extract query keywords
-        query_keywords = set(re.findall(r'\w{3,}', query))
-        matched_rule = None
-        matched_section = None
+        # Sort sections by relevance
+        relevant_sections.sort(key=lambda x: x["score"], reverse=True)
 
-        # Match query to rules
-        for rule_name, rule in coverage_rules.items():
-            if any(kw in query_keywords for kw in rule["keywords"]):
-                matched_rule = rule
-                matched_section = rule["section"]
-                break
+        # Determine response based on NLP analysis
+        if relevant_sections:
+            top_section = relevant_sections[0]
+            
+            # Check if query is about claims/process
+            if "claims" in query_categories:
+                decision = "information"
+                justifications = ["Found relevant claim process information"]
+            # Check if query is about coverage
+            elif "coverage" in query_categories:
+                # Check for exclusions in the most relevant section
+                if "exclusions" in top_section["categories"]:
+                    decision = "rejected"
+                    justifications = ["This is specifically excluded from coverage"]
+                else:
+                    decision = "approved"
+                    justifications = ["This is covered under the policy"]
+            else:
+                decision = "information"
+                justifications = ["Found relevant policy information"]
 
-        # Prepare response
-        if matched_rule:
-            decision = "approved" if matched_rule["coverage"] else "rejected"
-            amount = matched_rule["amount"]
-            justifications = [
-                f"{rule_name.capitalize()} is {'covered' if matched_rule['coverage'] else 'not covered'}"
+            references = [
+                {
+                    "section_id": section["section"]["section_id"],
+                    "text": section["section"]["text"],
+                    "relevance": section["score"]
+                } for section in relevant_sections[:2]  # Return top 2 most relevant sections
             ]
-            references = [{
-                "section_id": matched_section["section_id"],
-                "text": matched_section["text"]
-            }]
         else:
-            decision = "rejected"
-            amount = 0
-            justifications = ["No specific coverage information found."]
-            # Include all relevant sections in references
-            references = [{
-                "section_id": section["section_id"],
-                "text": section["text"]
-            } for section in sections if any(kw in section["text"].lower() for kw in query_keywords)]
-
-            # If no relevant sections found, include all sections
-            if not references:
-                references = [{
-                    "section_id": section["section_id"],
-                    "text": section["text"]
-                } for section in sections]
+            decision = "unknown"
+            justifications = ["No relevant information found"]
+            references = []
 
         response = {
             "user_id": user_id,
-            "query": input_data.query,
-            "parsed_query": {kw: 1 for kw in query_keywords},
+            "query": query,
+            "query_intent": list(query_categories),
             "decision": decision,
-            "amount": amount,
+            "amount": 0,  # You could extract amounts using NLP patterns
             "justifications": justifications,
             "references": references
         }
