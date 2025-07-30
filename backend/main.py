@@ -29,7 +29,16 @@ INSURANCE_TERMS = {
     "exclusions": ["exclude", "exclusion", "not covered", "exception", "exempt"],
     "medical": ["hospital", "treatment", "medical", "surgery", "doctor", "emergency"],
     "accident": ["accident", "injury", "damage", "crash", "collision"],
+    "premium": ["premium", "payment", "cost", "price", "fee", "charge"],
+    "vehicle": ["vehicle", "car", "bike", "automobile", "two-wheeler", "four-wheeler"]
 }
+
+# Add custom entity patterns
+CUSTOM_ENTITIES = [
+    {"label": "AMOUNT", "pattern": [{"LIKE_NUM": True}, {"LOWER": {"IN": ["rs", "inr", "rupees"]}}]},
+    {"label": "VEHICLE_TYPE", "pattern": [{"LOWER": {"REGEX": "cc|bike|car|vehicle"}}]},
+    {"label": "TIME_PERIOD", "pattern": [{"LOWER": {"IN": ["annual", "monthly", "yearly", "quarterly"]}}]}
+]
 
 # Input models
 class QueryInput(BaseModel):
@@ -94,25 +103,22 @@ async def process_query(input_data: QueryInput, credentials: HTTPAuthorizationCr
         query = input_data.query.strip()
         doc_name = input_data.doc_name.strip()
 
-        # Process query with spaCy
+        # Process query with enhanced NLP
         query_doc = nlp(query.lower())
         
-        # Extract important words (nouns, verbs, adjectives)
-        query_keywords = {token.text for token in query_doc if token.pos_ in ['NOUN', 'VERB', 'ADJ']}
+        # Extract entities, dependencies, and key phrases
+        query_entities = {ent.text: ent.label_ for ent in query_doc.ents}
+        query_noun_chunks = {chunk.text for chunk in query_doc.noun_chunks}
+        query_keywords = {
+            token.text for token in query_doc 
+            if (token.pos_ in ['NOUN', 'VERB', 'ADJ'] and not token.is_stop)
+        }
         
-        # Create phrase matcher for insurance terms
-        matcher = PhraseMatcher(nlp.vocab)
-        for category, terms in INSURANCE_TERMS.items():
-            patterns = [nlp(text) for text in terms]
-            matcher.add(category, patterns)
+        # Add root word and its children
+        root = [token for token in query_doc if token.dep_ == 'ROOT'][0]
+        query_keywords.update({child.text for child in root.children if not child.is_stop})
 
-        # Find matches in query
-        matches = matcher(query_doc)
-        query_categories = set()
-        for match_id, start, end in matches:
-            query_categories.add(nlp.vocab.strings[match_id])
-
-        # Fetch sections
+        # Get sections from Firestore
         sections_ref = db.collection("users").document(user_id).collection("sections")
         sections_docs = sections_ref.where("doc_name", "==", doc_name).get()
         
@@ -120,7 +126,7 @@ async def process_query(input_data: QueryInput, credentials: HTTPAuthorizationCr
             return {
                 "user_id": user_id,
                 "query": query,
-                "query_intent": list(query_categories),
+                "query_intent": [],
                 "decision": "unknown",
                 "amount": 0,
                 "justifications": [f"No sections found for document {doc_name}"],
@@ -129,45 +135,64 @@ async def process_query(input_data: QueryInput, credentials: HTTPAuthorizationCr
 
         sections = [{"section_id": doc.id, "text": doc.to_dict()["text"]} for doc in sections_docs]
         
-        # Process sections with spaCy and find most relevant
+        # Enhanced section processing
         relevant_sections = []
         for section in sections:
             section_doc = nlp(section["text"].lower())
             
-            # Check for direct keyword matches
-            section_keywords = {token.text for token in section_doc if token.pos_ in ['NOUN', 'VERB', 'ADJ']}
-            keyword_overlap = query_keywords & section_keywords
+            # Calculate various similarity scores
+            keyword_similarity = len(query_keywords & {token.text for token in section_doc if not token.is_stop})
+            vector_similarity = query_doc.similarity(section_doc)
             
-            # Check for insurance term category matches
-            section_matches = matcher(section_doc)
-            section_categories = {nlp.vocab.strings[match_id] for match_id, _, _ in section_matches}
-            category_overlap = query_categories & section_categories
+            # Extract entities and amounts from section
+            section_entities = {ent.text: ent.label_ for ent in section_doc.ents}
+            amounts = [
+                ent.text for ent in section_doc.ents 
+                if ent.label_ in ['MONEY', 'CARDINAL'] and 
+                any(c.isdigit() for c in ent.text)
+            ]
             
-            # Calculate relevance score
-            relevance_score = len(keyword_overlap) + len(category_overlap) * 2
+            # Calculate context relevance
+            context_score = 0
+            for chunk in query_doc.noun_chunks:
+                if any(chunk.root.text in sent.text for sent in section_doc.sents):
+                    context_score += 1
+            
+            # Calculate final relevance score
+            relevance_score = (
+                keyword_similarity * 2 +
+                vector_similarity * 5 +
+                context_score * 3 +
+                len(set(section_entities) & set(query_entities)) * 2
+            )
             
             if relevance_score > 0:
                 relevant_sections.append({
                     "section": section,
                     "score": relevance_score,
-                    "categories": list(section_categories)
+                    "entities": section_entities,
+                    "amounts": amounts
                 })
 
-        # Sort sections by relevance
+        # Sort by relevance
         relevant_sections.sort(key=lambda x: x["score"], reverse=True)
 
-        # Determine response based on NLP analysis
+        # Enhanced response generation
         if relevant_sections:
             top_section = relevant_sections[0]
             
-            # Check if query is about claims/process
-            if "claims" in query_categories:
+            # Extract amount if present
+            amount = 0
+            if top_section["amounts"]:
+                amount_text = top_section["amounts"][0]
+                amount = float(''.join(filter(str.isdigit, amount_text)))
+            
+            # Determine response type and decision
+            if "premium" in query_keywords or "cost" in query_keywords:
                 decision = "information"
-                justifications = ["Found relevant claim process information"]
-            # Check if query is about coverage
-            elif "coverage" in query_categories:
-                # Check for exclusions in the most relevant section
-                if "exclusions" in top_section["categories"]:
+                justifications = [f"Premium amount found: INR {amount}" if amount else "Premium details found"]
+            elif "coverage" in query_keywords or "covered" in query_keywords:
+                if any(excl in top_section["section"]["text"].lower() for excl in ["not covered", "excluded"]):
                     decision = "rejected"
                     justifications = ["This is specifically excluded from coverage"]
                 else:
@@ -177,13 +202,14 @@ async def process_query(input_data: QueryInput, credentials: HTTPAuthorizationCr
                 decision = "information"
                 justifications = ["Found relevant policy information"]
 
-            references = [
-                {
-                    "section_id": section["section"]["section_id"],
-                    "text": section["section"]["text"],
-                    "relevance": section["score"]
-                } for section in relevant_sections[:2]  # Return top 2 most relevant sections
-            ]
+            # Enhanced references with entity highlighting
+            references = [{
+                "section_id": section["section"]["section_id"],
+                "text": section["section"]["text"],
+                "relevance": section["score"],
+                "entities": section["entities"],
+                "amounts": section["amounts"]
+            } for section in relevant_sections[:2]]
         else:
             decision = "unknown"
             justifications = ["No relevant information found"]
@@ -192,9 +218,11 @@ async def process_query(input_data: QueryInput, credentials: HTTPAuthorizationCr
         response = {
             "user_id": user_id,
             "query": query,
-            "query_intent": list(query_categories),
+            "query_intent": list(query_keywords),
+            "extracted_entities": query_entities,
+            "noun_phrases": list(query_noun_chunks),
             "decision": decision,
-            "amount": 0,  # You could extract amounts using NLP patterns
+            "amount": amount if 'amount' in locals() else 0,
             "justifications": justifications,
             "references": references
         }
