@@ -19,13 +19,10 @@ db = firestore.client()
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-# Set a reasonable recursion limit
 sys.setrecursionlimit(1000)
 
-# Load spaCy model
 nlp = spacy.load("en_core_web_sm")
 
-# Define common insurance terms and their categories
 INSURANCE_TERMS = {
     "coverage": ["cover", "coverage", "covered", "insure", "insurance", "protect", "protection"],
     "claims": ["claim", "process", "procedure", "file", "submit", "reimburse", "reimbursement"],
@@ -44,7 +41,6 @@ CLAIM_PROCESS_KEYWORDS = {
     "timeline": ["deadline", "within", "hours", "days", "time limit"]
 }
 
-# Add custom entity patterns
 CUSTOM_ENTITIES = [
     {"label": "AMOUNT", "pattern": [{"LIKE_NUM": True}, {"LOWER": {"IN": ["rs", "inr", "rupees"]}}]},
     {"label": "VEHICLE_TYPE", "pattern": [{"LOWER": {"REGEX": "cc|bike|car|vehicle"}}]},
@@ -65,13 +61,12 @@ async def login(input_data: dict):
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Login failed: {str(e)}")
 
-# Upload document endpoint (secured)
+# Upload document endpoint 
 @app.post("/upload_document")
 async def upload_document(file: UploadFile = File(...), doc_name: str = Form(...), credentials: HTTPAuthorizationCredentials = Depends(security)):
     try:
-        # decoded_token = auth.verify_id_token(credentials.credentials)
-        # user_id = decoded_token["uid"]
-        user_id = "a1D84fME73aMOYgdCrcsgSQX9eH3"
+        decoded_token = auth.verify_id_token(credentials.credentials)
+        user_id = decoded_token["uid"]
         logger.info(f"Upload request for user {user_id}, doc_name: {doc_name}")
         if not file.filename.lower().endswith(".pdf"):
             raise HTTPException(status_code=400, detail="Only PDF files are allowed")
@@ -81,7 +76,6 @@ async def upload_document(file: UploadFile = File(...), doc_name: str = Form(...
             shutil.copyfileobj(file.file, buffer)
 
         sections = process_document(temp_path, is_pdf=True, user_id=user_id, doc_name=doc_name)
-         # Store the document with sections
         doc_ref = db.collection("users").document(user_id).collection("documents").document(doc_name)
         doc_ref.set({
             "doc_name": doc_name,
@@ -98,12 +92,10 @@ async def upload_document(file: UploadFile = File(...), doc_name: str = Form(...
         logger.error(f"Upload error: {str(e)}")
         raise HTTPException(status_code=500, detail=f"Error uploading document: {str(e)}")
     
-# Fix 1: Update the custom_entity_patterns function to use proper span comparison
 @spacy.Language.component("custom_entity_patterns")
 def add_custom_patterns(doc):
     matcher = PhraseMatcher(nlp.vocab, attr="LOWER")
     
-    # Add patterns more safely
     for label, terms in INSURANCE_TERMS.items():
         patterns = []
         for text in terms:
@@ -119,14 +111,11 @@ def add_custom_patterns(doc):
             except Exception as e:
                 logger.warning(f"Failed to add patterns for {label}: {e}")
 
-    # Find matches
     matches = matcher(doc)
     new_ents = []
     
-    # Convert matches to entities more safely
     for match_id, start, end in matches:
         span = doc[start:end]
-        # Check for overlap using start/end indices
         has_overlap = any(
             (span.start <= existing.end and span.end >= existing.start)
             for existing in doc.ents
@@ -139,32 +128,28 @@ def add_custom_patterns(doc):
     
     return doc
 
-# Modify how we add the pipeline component
 if "custom_entity_patterns" not in nlp.pipe_names:
     nlp.add_pipe("custom_entity_patterns", after="ner")
 
-# After the pipeline setup and before the process_query endpoint
 def safe_process_doc(text):
     """Safely process text with spaCy, handling potential errors."""
     try:
         return nlp(text)
     except Exception as e:
         logger.error(f"Error processing text with spaCy: {e}")
-        # Return a blank doc as fallback
         return nlp("")
 
-# Update process_query function with enhanced NLP processing
+# process_query function with enhanced NLP processing
 @app.post("/process_query")
 async def process_query(input_data: QueryInput, credentials: HTTPAuthorizationCredentials = Depends(security)):
     try:
-        user_id = "a1D84fME73aMOYgdCrcsgSQX9eH3"
+        decoded_token = auth.verify_id_token(credentials.credentials)
+        user_id = decoded_token["uid"]
         query = input_data.query.strip()
         doc_name = input_data.doc_name.strip()
 
-        # Use safe document processing
         query_doc = safe_process_doc(query.lower())
         
-        # Extract features with error handling
         query_analysis = {
             "entities": {},
             "noun_phrases": [],
@@ -183,7 +168,6 @@ async def process_query(input_data: QueryInput, credentials: HTTPAuthorizationCr
         except Exception as e:
             logger.warning(f"Error extracting query features: {e}")
 
-        # Determine query intent more accurately
         intent_scores = {
             "coverage_inquiry": len(set(query_doc.text.lower().split()) & 
                                  set(word for words in INSURANCE_TERMS["coverage"] for word in words.split())),
@@ -194,7 +178,6 @@ async def process_query(input_data: QueryInput, credentials: HTTPAuthorizationCr
         }
         primary_intent = max(intent_scores.items(), key=lambda x: x[1])[0]
 
-        # Get document sections with improved retrieval
         doc_ref = db.collection("users").document(user_id).collection("documents").document(doc_name)
         doc = doc_ref.get()
         
@@ -211,17 +194,14 @@ async def process_query(input_data: QueryInput, credentials: HTTPAuthorizationCr
 
         sections = doc.to_dict().get("sections", [])
         
-        # Enhanced section processing with better relevance scoring
         processed_sections = []
         for section in sections:
-            # Skip empty sections
             if not section.get("text"):
                 continue
                 
             try:
                 section_doc = nlp(section["text"].lower())
                 
-                # Multiple relevance factors
                 relevance = {
                     "text_similarity": float(query_doc.similarity(section_doc)) * 5,
                     "keyword_match": len(query_analysis["keywords"] & 
@@ -231,7 +211,6 @@ async def process_query(input_data: QueryInput, credentials: HTTPAuthorizationCr
                     "intent_match": calculate_intent_match(section_doc, primary_intent) * 4
                 }
                 
-                # Extract structured information with timeout protection
                 section_info = {
                     "entities": {ent.text: ent.label_ for ent in section_doc.ents},
                     "amounts": extract_amounts(section_doc),
@@ -251,13 +230,11 @@ async def process_query(input_data: QueryInput, credentials: HTTPAuthorizationCr
                 logger.warning(f"Error processing section: {str(e)}")
                 continue
 
-        # Generate enhanced response
         response = generate_enhanced_response(
             user_id, query, query_analysis, primary_intent,
             processed_sections, doc_name
         )
 
-        # Store query and response
         store_query_response(user_id, input_data.query, doc_name, response)
 
         return response
@@ -266,7 +243,6 @@ async def process_query(input_data: QueryInput, credentials: HTTPAuthorizationCr
         logger.error(f"Query error: {str(e)}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Error processing query: {str(e)}")
 
-# Helper functions for enhanced processing
 def calculate_intent_match(doc, intent):
     """Calculate how well a section matches the query intent."""
     intent_keywords = {
@@ -275,16 +251,12 @@ def calculate_intent_match(doc, intent):
         "premium_inquiry": INSURANCE_TERMS["premium"]
     }
     
-    # Get keywords for the given intent
     keywords = set(word.lower() for word in intent_keywords.get(intent, []))
     
-    # Count matching words in the document
     doc_words = set(token.lemma_.lower() for token in doc if not token.is_stop)
     match_count = len(keywords & doc_words)
     
-    # Check for intent-specific patterns
     if intent == "claim_process":
-        # Look for procedural language
         has_steps = any(token.text in ["step", "procedure", "process"] for token in doc)
         has_timeline = any(ent.label_ in ["DATE", "TIME"] for ent in doc.ents)
         return match_count + (2 if has_steps else 0) + (1 if has_timeline else 0)
@@ -295,7 +267,6 @@ def extract_amounts(doc):
     """Extract monetary amounts and percentages from text."""
     amounts = []
     
-    # Look for currency amounts
     currency_pattern = r'(?:rs\.?|inr)?\s*(\d+(?:,\d+)*(?:\.\d{2})?)'
     matches = re.finditer(currency_pattern, doc.text.lower())
     for match in matches:
@@ -306,7 +277,6 @@ def extract_amounts(doc):
             "text": match.group(0)
         })
     
-    # Look for percentages
     for ent in doc.ents:
         if ent.label_ == "PERCENT":
             try:
@@ -325,8 +295,7 @@ def extract_procedures(doc):
     """Extract procedural steps and requirements from text."""
     procedures = []
     
-    # Split into sentences without recursion
-    sentences = list(doc.sents)  # Convert generator to list
+    sentences = list(doc.sents)  
     
     procedure_blocks = []
     current_block = []
@@ -334,25 +303,21 @@ def extract_procedures(doc):
     for sent in sentences:
         sent_text = sent.text.strip()
         
-        # Start new procedure block
         if any(kw in sent_text.lower() for kw in ["procedure", "process", "steps", "how to"]):
             if current_block:
                 procedure_blocks.append(current_block)
             current_block = [sent_text]
-        # Add to current block
         elif current_block:
-            # Check for step indicators
+            
             if (re.match(r'^[0-9ivx]+[\.\)]\s|^\-\s|^\•\s', sent_text) or
                 any(token.pos_ == "VERB" for token in sent[:1])):
                 current_block.append(sent_text)
     
-    # Add last block
     if current_block:
         procedure_blocks.append(current_block)
     
-    # Convert blocks to procedures
     for block in procedure_blocks:
-        if len(block) > 1:  # Only include if there are steps
+        if len(block) > 1: 
             procedures.append({
                 "name": block[0],
                 "steps": block[1:]
@@ -364,13 +329,10 @@ def extract_timelines(doc):
     """Extract time-related information and deadlines."""
     timelines = []
     
-    # Look for time entities
     for ent in doc.ents:
         if ent.label_ in ["TIME", "DATE"]:
-            # Get the sentence containing this entity
             sent = next(sent for sent in doc.sents if ent.start >= sent.start and ent.end <= sent.end)
             
-            # Determine if it's a deadline or duration
             is_deadline = any(word in sent.text.lower() for word in ["within", "before", "by", "deadline"])
             
             timelines.append({
@@ -386,16 +348,13 @@ def generate_enhanced_response(user_id, query, analysis, intent, sections, doc_n
     if not sections:
         return create_empty_response(user_id, query, analysis)
     
-    # Sort sections by score
     sections.sort(key=lambda x: x["score"], reverse=True)
     top_section = sections[0]
     
-    # Initialize response components
     decision = "information"
     justifications = []
     relevant_amounts = []
     
-    # Process sections based on intent and context
     if intent == "claim_process":
         decision, justifications, relevant_amounts = process_claim_query(sections)
     elif intent == "coverage_inquiry":
@@ -427,13 +386,11 @@ def process_claim_query(sections):
     for section in sections[:2]:
         section_text = section["section"]["text"].lower()
         
-        # Extract procedure steps
         if "process" in section_text or "procedure" in section_text:
             steps = extract_steps_from_text(section_text)
             if steps:
                 justifications.extend(steps)
         
-        # Extract only relevant timelines (not monetary values)
         for timeline in section["info"]["timelines"]:
             if any(word in timeline["context"].lower() for word in ["claim", "submit", "contact", "report"]):
                 justifications.append(f"Timeline: {timeline['value']}")
@@ -455,7 +412,6 @@ def process_coverage_query(sections):
             is_covered = True
             justifications.append(f"✓ {section['section']['text']}")
             
-        # Only include amounts if they're related to coverage limits
         for amount in section["info"]["amounts"]:
             if "limit" in text or "coverage" in text:
                 amounts.append(amount["value"])
@@ -483,8 +439,7 @@ def process_general_query(sections):
     amounts = []
     
     for section in sections[:2]:
-        # Add relevant section text as justification
-        if section["score"] > 10:  # Only include highly relevant sections
+        if section["score"] > 10: 
             justifications.append(section["section"]["text"])
     
     return "information", justifications, amounts
@@ -494,7 +449,6 @@ def extract_steps_from_text(text):
     steps = []
     for line in text.split('\n'):
         line = line.strip()
-        # Look for numbered steps, bullets, or procedural indicators
         if re.match(r'^(\d+\.|\*|\-|\•)\s+', line) or any(word in line.lower() for word in ["first", "then", "next", "finally"]):
             steps.append(line)
     return steps
@@ -507,12 +461,12 @@ def generate_references(sections):
         "relevance": section["score"],
         "entities": {
             k: v for k, v in section["info"]["entities"].items()
-            if not k.isdigit() and not any(c.isdigit() for c in k)  # Filter out pure numbers
+            if not k.isdigit() and not any(c.isdigit() for c in k)  
         },
         "amounts": [
             amount for amount in section["info"]["amounts"]
-            if amount["type"] == "currency" and  # Only include currency amounts
-            any(kw in amount["text"].lower() for kw in ["rs", "inr", "rupees"])  # Must have currency indicator
+            if amount["type"] == "currency" and  
+            any(kw in amount["text"].lower() for kw in ["rs", "inr", "rupees"])  
         ]
     } for section in sections]
 
@@ -526,17 +480,29 @@ def store_query_response(user_id, query, doc_name, response):
         "response": response,
         "timestamp": firestore.SERVER_TIMESTAMP
     })
-    # Remove await since Firestore's batch.commit() is not async
     batch.commit()
     
-# Query history endpoint (secured)
+def create_empty_response(user_id, query, analysis):
+    """Create a response when no relevant sections are found."""
+    return {
+        "user_id": user_id,
+        "query": query,
+        "query_intent": list(analysis["keywords"]) if analysis["keywords"] else [],
+        "extracted_entities": analysis["entities"],
+        "noun_phrases": analysis["noun_phrases"],
+        "decision": "unknown",
+        "amount": 0,
+        "justifications": ["No relevant information found in the policy"],
+        "references": []
+    }
+    
+# Query history endpoint 
 @app.get("/history")
 async def get_history(user_id: str, doc_name: str = None, start_date: str = None, credentials: HTTPAuthorizationCredentials = Depends(security)):
     try:
-        # decoded_token = auth.verify_id_token(credentials.credentials)
-        # if decoded_token["uid"] != user_id:
-        #     raise HTTPException(status_code=403, detail="Unauthorized access to user data")
-        user_id = "a1D84fME73aMOYgdCrcsgSQX9eH3"
+        decoded_token = auth.verify_id_token(credentials.credentials)
+        if decoded_token["uid"] != user_id:
+            raise HTTPException(status_code=403, detail="Unauthorized access to user data")
         logger.info(f"History request for user {user_id}")
         queries_ref = db.collection("users").document(user_id).collection("queries")
         query = queries_ref.order_by("timestamp", direction=firestore.Query.DESCENDING)
@@ -555,17 +521,4 @@ async def get_history(user_id: str, doc_name: str = None, start_date: str = None
     except Exception as e:
         logger.error(f"History error: {str(e)}")
 
-# Add this function after the other helper functions
-def create_empty_response(user_id, query, analysis):
-    """Create a response when no relevant sections are found."""
-    return {
-        "user_id": user_id,
-        "query": query,
-        "query_intent": list(analysis["keywords"]) if analysis["keywords"] else [],
-        "extracted_entities": analysis["entities"],
-        "noun_phrases": analysis["noun_phrases"],
-        "decision": "unknown",
-        "amount": 0,
-        "justifications": ["No relevant information found in the policy"],
-        "references": []
-    }
+

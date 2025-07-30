@@ -5,7 +5,6 @@ from firebase_admin import credentials, firestore
 import base64
 import os
 
-# Initialize Firebase
 if not firebase_admin._apps:
     cred = credentials.Certificate("firebase_credentials.json")
     firebase_admin.initialize_app(cred)
@@ -55,7 +54,6 @@ def split_base64(data, max_size=1_000_000):
 def process_document(document_content, is_pdf=False, user_id="test_user", doc_name="test_doc"):
     """Process document, store PDF and sections in Firestore with splitting for >1 MB."""
     try:
-        # Validate PDF size if applicable
         if is_pdf:
             file_size_mb = os.path.getsize(document_content) / (1024 * 1024)
             if file_size_mb > 5:
@@ -66,7 +64,6 @@ def process_document(document_content, is_pdf=False, user_id="test_user", doc_na
                 pdf_data = f.read()
                 pdf_base64 = base64.b64encode(pdf_data).decode("utf-8")
 
-            # Split if base64 exceeds 1 MB
             if len(pdf_base64) > 1_000_000:
                 chunks = split_base64(pdf_base64)
                 doc_ref = db.collection("users").document(user_id).collection("documents").document(doc_name)
@@ -93,13 +90,10 @@ def process_document(document_content, is_pdf=False, user_id="test_user", doc_na
             text = document_content
             pdf_base64 = None
 
-        # Clean text
         cleaned_text = clean_text(text)
 
-        # Extract sections
         sections = extract_sections(cleaned_text)
 
-        # Store sections in Firestore
         for section in sections:
             section_ref = db.collection("users").document(user_id).collection("sections").document(section["section_id"])
             section_ref.set({
