@@ -5,30 +5,103 @@ import Card from '../components/ui/Card';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
+import { useToast, ToastContainer } from '../components/ui/Toast';
 
 const ProfilePage = () => {
   const [user, setUser] = useState({});
-  const [isEditing, setIsEditing] = useState(false);
   const [editedUser, setEditedUser] = useState({});
+  const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(false);
+  const { toasts, addToast, removeToast, showSuccess, showError } = useToast();
 
   useEffect(() => {
-    // Load user data from localStorage or API
-    const userData = JSON.parse(localStorage.getItem('user') || '{}');
-    const defaultUser = {
-      name: userData.name || 'John Doe',
-      email: userData.email || 'john.doe@example.com',
-      phone: '+91 9876543210',
-      joinDate: '2024-01-01',
-      plan: 'Premium',
-      documentsUploaded: 3,
-      queriesAsked: 15,
-      lastLogin: new Date().toISOString(),
-      ...userData
-    };
-    setUser(defaultUser);
-    setEditedUser(defaultUser);
+    fetchProfileData();
   }, []);
+
+  const fetchProfileData = async () => {
+    try {
+      const userId = localStorage.getItem('userId');
+      const token = localStorage.getItem('authToken');
+      
+      if (!userId || !token) {
+        console.error('User ID or token not found');
+        // Fallback to localStorage
+        const userData = JSON.parse(localStorage.getItem('user') || '{}');
+        const defaultUser = {
+          name: userData.name || 'John Doe',
+          email: userData.email || 'john.doe@example.com',
+          phone: '+91 9876543210',
+          joinDate: '2024-01-01',
+          plan: 'Premium',
+          documentsUploaded: 3,
+          queriesAsked: 15,
+          lastLogin: new Date().toISOString(),
+          ...userData
+        };
+        setUser(defaultUser);
+        setEditedUser(defaultUser);
+        return;
+      }
+
+      const response = await fetch(`http://localhost:8001/profile?user_id=${userId}`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const profileData = {
+          name: data.profile.name || 'John Doe',
+          email: data.profile.email || 'john.doe@example.com',
+          phone: data.profile.phone || '+91 9876543210',
+          joinDate: data.profile.joinDate || '2024-01-01',
+          plan: data.profile.plan || 'Premium',
+          documentsUploaded: data.profile.documentsUploaded || 0,
+          queriesAsked: data.profile.queriesAsked || 0,
+          lastLogin: data.profile.lastLogin || new Date().toISOString()
+        };
+        setUser(profileData);
+        setEditedUser(profileData);
+      } else {
+        console.error('Failed to fetch profile data');
+        // Fallback to localStorage
+        const userData = JSON.parse(localStorage.getItem('user') || '{}');
+        const defaultUser = {
+          name: userData.name || 'John Doe',
+          email: userData.email || 'john.doe@example.com',
+          phone: '+91 9876543210',
+          joinDate: '2024-01-01',
+          plan: 'Premium',
+          documentsUploaded: 3,
+          queriesAsked: 15,
+          lastLogin: new Date().toISOString(),
+          ...userData
+        };
+        setUser(defaultUser);
+        setEditedUser(defaultUser);
+      }
+    } catch (error) {
+      console.error('Error fetching profile data:', error);
+      // Fallback to localStorage
+      const userData = JSON.parse(localStorage.getItem('user') || '{}');
+      const defaultUser = {
+        name: userData.name || 'John Doe',
+        email: userData.email || 'john.doe@example.com',
+        phone: '+91 9876543210',
+        joinDate: '2024-01-01',
+        plan: 'Premium',
+        documentsUploaded: 3,
+        queriesAsked: 15,
+        lastLogin: new Date().toISOString(),
+        ...userData
+      };
+      setUser(defaultUser);
+      setEditedUser(defaultUser);
+    }
+  };
 
   const handleEdit = () => {
     setIsEditing(true);
@@ -42,15 +115,47 @@ const ProfilePage = () => {
   const handleSave = async () => {
     setLoading(true);
     try {
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      const token = localStorage.getItem('token');
       
-      // Update localStorage
+      if (token) {
+        // In a real implementation, you would call a backend API to update user profile
+        // For now, we'll update localStorage and simulate success
+        const response = await fetch('http://localhost:8001/update_profile', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            name: editedUser.name,
+            email: editedUser.email,
+            phone: editedUser.phone
+          })
+        });
+
+        if (response.ok) {
+          // Update localStorage with new data
+          localStorage.setItem('user', JSON.stringify(editedUser));
+          setUser(editedUser);
+          setIsEditing(false);
+          showSuccess('Profile updated successfully!');
+        } else {
+          throw new Error('Failed to update profile');
+        }
+      } else {
+        // Update localStorage as fallback
+        localStorage.setItem('user', JSON.stringify(editedUser));
+        setUser(editedUser);
+        setIsEditing(false);
+        showSuccess('Profile updated successfully!');
+      }
+    } catch (error) {
+      console.error('Error updating profile:', error);
+      showError('Failed to update profile. Please try again.');
+      // Still update localStorage as fallback
       localStorage.setItem('user', JSON.stringify(editedUser));
       setUser(editedUser);
       setIsEditing(false);
-    } catch (error) {
-      console.error('Error updating profile:', error);
     } finally {
       setLoading(false);
     }
@@ -240,7 +345,7 @@ const ProfilePage = () => {
                 <Button 
                   variant="outline" 
                   size="sm" 
-                  className="w-full justify-start"
+                  className="w-full"
                   onClick={() => window.location.href = '/upload'}
                 >
                   Upload Document
@@ -248,7 +353,7 @@ const ProfilePage = () => {
                 <Button 
                   variant="outline" 
                   size="sm" 
-                  className="w-full justify-start"
+                  className="w-full"
                   onClick={() => window.location.href = '/query'}
                 >
                   Ask Question
@@ -256,7 +361,7 @@ const ProfilePage = () => {
                 <Button 
                   variant="outline" 
                   size="sm" 
-                  className="w-full justify-start"
+                  className="w-full"
                   onClick={() => window.location.href = '/history'}
                 >
                   View History
@@ -268,13 +373,13 @@ const ProfilePage = () => {
             <Card>
               <h3 className="text-lg font-semibold text-white mb-4">Security</h3>
               <div className="space-y-3">
-                <Button variant="outline" size="sm" className="w-full justify-start">
+                <Button variant="outline" size="sm" className="w-full">
                   Change Password
                 </Button>
-                <Button variant="outline" size="sm" className="w-full justify-start">
+                <Button variant="outline" size="sm" className="w-full">
                   Two-Factor Auth
                 </Button>
-                <Button variant="danger" size="sm" className="w-full justify-start">
+                <Button variant="danger" size="sm" className="w-full">
                   Delete Account
                 </Button>
               </div>
@@ -282,6 +387,7 @@ const ProfilePage = () => {
           </div>
         </div>
       </div>
+      <ToastContainer toasts={toasts} removeToast={removeToast} />
     </Layout>
   );
 };

@@ -52,12 +52,74 @@ class QueryInput(BaseModel):
     query: str
     doc_name: str
 
+# Register endpoint
+@app.post("/register")
+async def register(input_data: dict):
+    try:
+        # Create user in Firebase Auth
+        user = auth.create_user(
+            email=input_data["email"], 
+            password=input_data["password"],
+            display_name=input_data.get("name", "")
+        )
+        
+        # Store additional user data in Firestore
+        user_ref = db.collection("users").document(user.uid)
+        user_ref.set({
+            "name": input_data.get("name", ""),
+            "email": input_data["email"],
+            "phone": input_data.get("phone", ""),
+            "created_at": firestore.SERVER_TIMESTAMP,
+            "updated_at": firestore.SERVER_TIMESTAMP
+        })
+        
+        return {
+            "uid": user.uid, 
+            "email": user.email,
+            "name": input_data.get("name", ""),
+            "phone": input_data.get("phone", "")
+        }
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Registration failed: {str(e)}")
+
 # Login endpoint
 @app.post("/login")
 async def login(input_data: dict):
     try:
-        user = auth.create_user(email=input_data["email"], password=input_data["password"])
-        return {"uid": user.uid, "email": user.email}
+        # For Firebase Auth, we need to verify the user exists
+        # In a real implementation, you would use Firebase client SDK on frontend
+        # and send the ID token to backend for verification
+        user = auth.get_user_by_email(input_data["email"])
+        
+        # Get user data from Firestore
+        user_ref = db.collection("users").document(user.uid)
+        user_doc = user_ref.get()
+        
+        if user_doc.exists:
+            user_data = user_doc.to_dict()
+            return {
+                "uid": user.uid,
+                "email": user.email,
+                "name": user_data.get("name", ""),
+                "phone": user_data.get("phone", "")
+            }
+        else:
+            # If user exists in Auth but not in Firestore, create the document
+            user_ref.set({
+                "name": user.display_name or "",
+                "email": user.email,
+                "phone": "",
+                "created_at": firestore.SERVER_TIMESTAMP,
+                "updated_at": firestore.SERVER_TIMESTAMP
+            })
+            return {
+                "uid": user.uid,
+                "email": user.email,
+                "name": user.display_name or "",
+                "phone": ""
+            }
+    except auth.UserNotFoundError:
+        raise HTTPException(status_code=404, detail="User not found")
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Login failed: {str(e)}")
 
@@ -496,6 +558,173 @@ def create_empty_response(user_id, query, analysis):
         "references": []
     }
     
+# Delete document endpoint
+@app.delete("/delete_document")
+async def delete_document(request_data: dict, credentials: HTTPAuthorizationCredentials = Depends(security)):
+    try:
+        decoded_token = auth.verify_id_token(credentials.credentials)
+        user_id = request_data.get("user_id")
+        doc_name = request_data.get("doc_name")
+        
+        if decoded_token["uid"] != user_id:
+            raise HTTPException(status_code=403, detail="Unauthorized access to user data")
+        
+        if not doc_name:
+            raise HTTPException(status_code=400, detail="Document name is required")
+        
+        logger.info(f"Delete document request for user {user_id}, doc_name: {doc_name}")
+        
+        # Delete document from Firestore
+        doc_ref = db.collection("users").document(user_id).collection("documents").document(doc_name)
+        doc = doc_ref.get()
+        
+        if not doc.exists:
+            raise HTTPException(status_code=404, detail="Document not found")
+        
+        doc_ref.delete()
+        
+        # Also delete related queries for this document
+        queries_ref = db.collection("users").document(user_id).collection("queries")
+        queries = queries_ref.where("doc_name", "==", doc_name).get()
+        
+        batch = db.batch()
+        for query in queries:
+            batch.delete(query.reference)
+        batch.commit()
+        
+        return {"message": f"Document '{doc_name}' deleted successfully", "user_id": user_id}
+    except auth.InvalidIdTokenError:
+        raise HTTPException(status_code=401, detail="Invalid authentication token")
+    except Exception as e:
+        logger.error(f"Delete document error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error deleting document: {str(e)}")
+
+# Get profile endpoint
+@app.get("/profile")
+async def get_profile(user_id: str, credentials: HTTPAuthorizationCredentials = Depends(security)):
+    try:
+        decoded_token = auth.verify_id_token(credentials.credentials)
+        
+        if decoded_token["uid"] != user_id:
+            raise HTTPException(status_code=403, detail="Unauthorized access to user data")
+        
+        logger.info(f"Get profile request for user {user_id}")
+        
+        # Get user profile from Firestore
+        user_ref = db.collection("users").document(user_id)
+        user_doc = user_ref.get()
+        
+        if user_doc.exists:
+            user_data = user_doc.to_dict()
+            return {
+                "user_id": user_id,
+                "profile": {
+                    "name": user_data.get("name", ""),
+                    "email": user_data.get("email", ""),
+                    "phone": user_data.get("phone", "")
+                }
+            }
+        else:
+            # Return default profile if user doesn't exist
+            return {
+                "user_id": user_id,
+                "profile": {
+                    "name": "",
+                    "email": "",
+                    "phone": ""
+                }
+            }
+    except auth.InvalidIdTokenError:
+        raise HTTPException(status_code=401, detail="Invalid authentication token")
+    except Exception as e:
+        logger.error(f"Get profile error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error fetching profile: {str(e)}")
+
+# Update profile endpoint
+@app.put("/update_profile")
+async def update_profile(request_data: dict, credentials: HTTPAuthorizationCredentials = Depends(security)):
+    try:
+        decoded_token = auth.verify_id_token(credentials.credentials)
+        user_id = request_data.get("user_id")
+        
+        if decoded_token["uid"] != user_id:
+            raise HTTPException(status_code=403, detail="Unauthorized access to user data")
+        
+        # Extract profile data
+        name = request_data.get("name")
+        email = request_data.get("email")
+        phone = request_data.get("phone")
+        
+        if not name or not email:
+            raise HTTPException(status_code=400, detail="Name and email are required")
+        
+        logger.info(f"Update profile request for user {user_id}")
+        
+        # Update user profile in Firestore
+        user_ref = db.collection("users").document(user_id)
+        user_doc = user_ref.get()
+        
+        if user_doc.exists:
+            # Update existing profile
+            user_ref.update({
+                "name": name,
+                "email": email,
+                "phone": phone or "",
+                "updated_at": firestore.SERVER_TIMESTAMP
+            })
+        else:
+            # Create new profile
+            user_ref.set({
+                "name": name,
+                "email": email,
+                "phone": phone or "",
+                "created_at": firestore.SERVER_TIMESTAMP,
+                "updated_at": firestore.SERVER_TIMESTAMP
+            })
+        
+        return {
+            "message": "Profile updated successfully",
+            "user_id": user_id,
+            "profile": {
+                "name": name,
+                "email": email,
+                "phone": phone
+            }
+        }
+    except auth.InvalidIdTokenError:
+        raise HTTPException(status_code=401, detail="Invalid authentication token")
+    except Exception as e:
+        logger.error(f"Update profile error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error updating profile: {str(e)}")
+
+# Documents endpoint
+@app.get("/documents")
+async def get_documents(user_id: str, credentials: HTTPAuthorizationCredentials = Depends(security)):
+    try:
+        decoded_token = auth.verify_id_token(credentials.credentials)
+        if decoded_token["uid"] != user_id:
+            raise HTTPException(status_code=403, detail="Unauthorized access to user data")
+        
+        logger.info(f"Documents request for user {user_id}")
+        docs_ref = db.collection("users").document(user_id).collection("documents")
+        docs = docs_ref.order_by("timestamp", direction=firestore.Query.DESCENDING).get()
+        
+        documents = []
+        for doc in docs:
+            doc_data = doc.to_dict()
+            documents.append({
+                "doc_name": doc_data.get("doc_name", ""),
+                "sections": doc_data.get("sections", []),
+                "timestamp": doc_data.get("timestamp")
+            })
+        
+        return {"user_id": user_id, "documents": documents}
+    except auth.InvalidIdTokenError:
+        raise HTTPException(status_code=401, detail="Invalid authentication token")
+    except Exception as e:
+        logger.error(f"Documents error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error retrieving documents: {str(e)}")
+
 # Query history endpoint 
 @app.get("/history")
 async def get_history(user_id: str, doc_name: str = None, start_date: str = None, credentials: HTTPAuthorizationCredentials = Depends(security)):

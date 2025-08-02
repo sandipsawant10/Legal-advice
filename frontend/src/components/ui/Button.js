@@ -31,6 +31,7 @@ const Button = ({
 
   return (
     <button
+      data-magnetic
       className={`${baseClasses} ${variants[variant]} ${sizes[size]} ${disabledClasses} ${loadingClasses} ${className}`}
       disabled={disabled || loading}
       {...props}

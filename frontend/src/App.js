@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
+import SmoothCursor from './components/SmoothCursor';
 
 // Pages
 import LoginPage from './pages/LoginPage';
@@ -16,6 +17,14 @@ function App() {
   return (
     <Router>
       <div className="App">
+        <SmoothCursor 
+          color="white"
+          size={20}
+          glowEffect={true}
+          rotateOnMove={true}
+          scaleOnClick={true}
+          showTrail={false}
+        />
         <Routes>
           {/* Public Routes */}
           <Route path="/login" element={<LoginPage />} />

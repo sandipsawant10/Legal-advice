@@ -5,12 +5,14 @@ import Card from '../components/ui/Card';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
+import { useToast, ToastContainer } from '../components/ui/Toast';
 import axios from 'axios';
 
 const QueryPage = () => {
-  const [query, setQuery] = useState('');
-  const [selectedDoc, setSelectedDoc] = useState('');
+  const { toasts, addToast, removeToast, showSuccess, showError, showWarning } = useToast();
   const [documents, setDocuments] = useState([]);
+  const [selectedDocument, setSelectedDocument] = useState('');
+  const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -21,21 +23,43 @@ const QueryPage = () => {
 
   const fetchDocuments = async () => {
     try {
-      // Simulate documents list
-      setDocuments([
-        { name: 'Vehicle Insurance Policy', sections: 12 },
-        { name: 'Health Insurance Policy', sections: 8 },
-        { name: 'Home Insurance Policy', sections: 15 }
-      ]);
+      const user = JSON.parse(localStorage.getItem('user') || '{}');
+      const token = localStorage.getItem('token');
+      
+      if (!user.uid || !token) {
+        setDocuments([]);
+        return;
+      }
+
+      const response = await axios.get(`http://localhost:8001/documents?user_id=${user.uid}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.data && response.data.documents) {
+        const formattedDocs = response.data.documents.map(doc => ({
+          name: doc.doc_name,
+          sections: doc.sections ? doc.sections.length : 0
+        }));
+        setDocuments(formattedDocs);
+      } else {
+        setDocuments([]);
+      }
     } catch (error) {
       console.error('Error fetching documents:', error);
+      setDocuments([]);
+      showError('Failed to load documents. Please try again.');
     }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!query.trim() || !selectedDoc) {
-      setError('Please enter a query and select a document');
+    if (!query.trim() || !selectedDocument) {
+      const errorMsg = 'Please enter a query and select a document';
+      setError(errorMsg);
+      showError(errorMsg);
       return;
     }
 
@@ -46,10 +70,10 @@ const QueryPage = () => {
     try {
       const token = localStorage.getItem('token');
       const response = await axios.post(
-        'http://localhost:8000/process_query',
+        'http://localhost:8001/process_query',
         {
           query: query.trim(),
-          doc_name: selectedDoc
+          doc_name: selectedDocument
         },
         {
           headers: {
@@ -60,8 +84,11 @@ const QueryPage = () => {
       );
 
       setResult(response.data);
+      showSuccess('Query processed successfully!');
     } catch (err) {
-      setError(err.response?.data?.detail || 'Query processing failed');
+      const errorMsg = err.response?.data?.detail || 'Query processing failed';
+      setError(errorMsg);
+      showError(errorMsg);
     } finally {
       setLoading(false);
     }
@@ -111,8 +138,8 @@ const QueryPage = () => {
                 Select Document
               </label>
               <select
-                value={selectedDoc}
-                onChange={(e) => setSelectedDoc(e.target.value)}
+                value={selectedDocument}
+                onChange={(e) => setSelectedDocument(e.target.value)}
                 className="w-full px-4 py-3 rounded-lg bg-white/10 border border-white/20 text-white backdrop-blur-sm focus:outline-none focus:ring-2 focus:ring-white/30 focus:border-white/40"
                 required
               >
@@ -148,7 +175,7 @@ const QueryPage = () => {
 
             <Button
               type="submit"
-              disabled={loading || !query.trim() || !selectedDoc}
+              disabled={loading || !query.trim() || !selectedDocument}
               loading={loading}
               className="w-full"
             >
@@ -279,6 +306,7 @@ const QueryPage = () => {
           </div>
         </Card>
       </div>
+      <ToastContainer toasts={toasts} removeToast={removeToast} />
     </Layout>
   );
 };

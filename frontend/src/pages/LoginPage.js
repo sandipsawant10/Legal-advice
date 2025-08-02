@@ -29,7 +29,7 @@ const LoginPage = () => {
     setError('');
 
     try {
-      const response = await axios.post('http://localhost:8000/login', formData);
+      const response = await axios.post('http://localhost:8001/login', formData);
       localStorage.setItem('user', JSON.stringify(response.data));
       localStorage.setItem('token', 'dummy-token'); // Since backend doesn't return token
       navigate('/dashboard');

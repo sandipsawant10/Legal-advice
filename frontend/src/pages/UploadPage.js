@@ -5,29 +5,33 @@ import Layout from '../components/Layout';
 import Card from '../components/ui/Card';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
+import { useToast, ToastContainer } from '../components/ui/Toast';
 import axios from 'axios';
 
 const UploadPage = () => {
-  const [file, setFile] = useState(null);
-  const [docName, setDocName] = useState('');
+  const navigate = useNavigate();
+  const { toasts, addToast, removeToast, showSuccess, showError, showWarning } = useToast();
+  const fileInputRef = useRef(null);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [documentName, setDocumentName] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
-  const fileInputRef = useRef(null);
-  const navigate = useNavigate();
 
   const handleFileSelect = (selectedFile) => {
     if (selectedFile && selectedFile.type === 'application/pdf') {
       if (selectedFile.size > 5 * 1024 * 1024) { // 5MB limit
         setError('File size must be less than 5MB');
+        showError('File size must be less than 5MB');
         return;
       }
-      setFile(selectedFile);
-      setDocName(selectedFile.name.replace('.pdf', ''));
+      setSelectedFile(selectedFile);
+      setDocumentName(selectedFile.name.replace('.pdf', ''));
       setError('');
     } else {
       setError('Please select a valid PDF file');
+      showError('Please select a valid PDF file');
     }
   };
 
@@ -42,8 +46,8 @@ const UploadPage = () => {
   };
 
   const removeFile = () => {
-    setFile(null);
-    setDocName('');
+    setSelectedFile(null);
+    setDocumentName('');
     setError('');
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -51,8 +55,14 @@ const UploadPage = () => {
   };
 
   const handleUpload = async () => {
-    if (!file || !docName.trim()) {
+    if (!selectedFile || !documentName.trim()) {
       setError('Please select a file and enter a document name');
+      return;
+    }
+
+    const token = localStorage.getItem('token');
+    if (!token) {
+      setError('Authentication required. Please log in again.');
       return;
     }
 
@@ -62,11 +72,10 @@ const UploadPage = () => {
 
     try {
       const formData = new FormData();
-      formData.append('file', file);
-      formData.append('doc_name', docName.trim());
+      formData.append('file', selectedFile);
+      formData.append('doc_name', documentName.trim());
 
-      const token = localStorage.getItem('token');
-      const response = await axios.post('http://localhost:8000/upload_document', formData, {
+      const response = await axios.post('http://localhost:8001/upload_document', formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
           'Authorization': `Bearer ${token}`
@@ -74,15 +83,43 @@ const UploadPage = () => {
         onUploadProgress: (progressEvent) => {
           const progress = Math.round((progressEvent.loaded * 100) / progressEvent.total);
           setUploadProgress(progress);
-        }
+        },
+        timeout: 300000 // 5 minute timeout for large files
       });
 
-      setSuccess(true);
-      setTimeout(() => {
-        navigate('/documents');
-      }, 2000);
+      if (response.data) {
+        setSuccess(true);
+        setUploadProgress(100);
+        showSuccess('Document uploaded successfully!');
+        setTimeout(() => {
+          navigate('/documents');
+        }, 2000);
+      } else {
+        throw new Error('Upload completed but no response data received');
+      }
     } catch (err) {
-      setError(err.response?.data?.detail || 'Upload failed');
+      console.error('Upload error:', err);
+      
+      if (err.code === 'ECONNABORTED') {
+        const errorMsg = 'Upload timeout. Please try again with a smaller file.';
+        setError(errorMsg);
+        showError(errorMsg);
+      } else if (err.response?.status === 401) {
+        const errorMsg = 'Authentication expired. Please log in again.';
+        setError(errorMsg);
+        showError(errorMsg);
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        setTimeout(() => navigate('/login'), 2000);
+      } else if (err.response?.status === 413) {
+        const errorMsg = 'File too large. Please select a file smaller than 5MB.';
+        setError(errorMsg);
+        showError(errorMsg);
+      } else {
+        const errorMsg = err.response?.data?.detail || err.message || 'Upload failed. Please try again.';
+        setError(errorMsg);
+        showError(errorMsg);
+      }
     } finally {
       setUploading(false);
     }
@@ -126,14 +163,14 @@ const UploadPage = () => {
             {/* File Upload Area */}
             <div
               className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
-                file
+                selectedFile
                   ? 'border-green-400/50 bg-green-500/10'
                   : 'border-white/30 hover:border-white/50'
               }`}
               onDrop={handleDrop}
               onDragOver={handleDragOver}
             >
-              {file ? (
+              {selectedFile ? (
                 <div className="space-y-4">
                   <div className="flex justify-center">
                     <div className="p-3 rounded-full bg-green-500/20">
@@ -141,9 +178,9 @@ const UploadPage = () => {
                     </div>
                   </div>
                   <div>
-                    <p className="text-white font-medium">{file.name}</p>
+                    <p className="text-white font-medium">{selectedFile.name}</p>
                     <p className="text-white/70 text-sm">
-                      {(file.size / (1024 * 1024)).toFixed(2)} MB
+                      {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
                     </p>
                   </div>
                   <Button variant="outline" size="sm" onClick={removeFile}>
@@ -186,8 +223,8 @@ const UploadPage = () => {
             {/* Document Name Input */}
             <Input
               label="Document Name"
-              value={docName}
-              onChange={(e) => setDocName(e.target.value)}
+              value={documentName}
+              onChange={(e) => setDocumentName(e.target.value)}
               placeholder="Enter a name for your document"
               required
             />
@@ -219,7 +256,7 @@ const UploadPage = () => {
             {/* Upload Button */}
             <Button
               onClick={handleUpload}
-              disabled={!file || !docName.trim() || uploading}
+              disabled={!selectedFile || !documentName.trim() || uploading}
               loading={uploading}
               className="w-full"
             >
@@ -251,6 +288,7 @@ const UploadPage = () => {
           </div>
         </Card>
       </div>
+      <ToastContainer toasts={toasts} removeToast={removeToast} />
     </Layout>
   );
 };

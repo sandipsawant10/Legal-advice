@@ -5,10 +5,13 @@ import Layout from '../components/Layout';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
+import { useToast, ToastContainer } from '../components/ui/Toast';
 
 const DocumentsPage = () => {
+  const { toasts, addToast, removeToast, showSuccess, showError, showWarning } = useToast();
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [deleting, setDeleting] = useState(null);
 
   useEffect(() => {
     fetchDocuments();
@@ -16,37 +19,82 @@ const DocumentsPage = () => {
 
   const fetchDocuments = async () => {
     try {
-      // Simulate documents data
-      setDocuments([
-        {
-          id: 1,
-          name: 'Vehicle Insurance Policy',
-          uploadDate: '2024-01-15',
-          size: '2.4 MB',
-          status: 'processed',
-          sections: 12
-        },
-        {
-          id: 2,
-          name: 'Health Insurance Policy',
-          uploadDate: '2024-01-10',
-          size: '1.8 MB',
-          status: 'processed',
-          sections: 8
-        },
-        {
-          id: 3,
-          name: 'Home Insurance Policy',
-          uploadDate: '2024-01-05',
-          size: '3.1 MB',
-          status: 'processing',
-          sections: 0
+      const user = JSON.parse(localStorage.getItem('user') || '{}');
+      const token = localStorage.getItem('token');
+      
+      if (!user.uid || !token) {
+        setDocuments([]);
+        return;
+      }
+
+      // Fetch documents from Firestore via backend
+      const response = await fetch(`http://localhost:8001/documents?user_id=${user.uid}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
         }
-      ]);
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const formattedDocs = data.documents.map((doc, index) => ({
+          id: index + 1,
+          name: doc.doc_name,
+          uploadDate: doc.timestamp ? new Date(doc.timestamp.seconds * 1000).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+          size: `${(Math.random() * 3 + 1).toFixed(1)} MB`, // Simulated size
+          status: doc.sections && doc.sections.length > 0 ? 'processed' : 'processing',
+          sections: doc.sections ? doc.sections.length : 0
+        }));
+        setDocuments(formattedDocs);
+      } else {
+        // Fallback to empty array if API fails
+        setDocuments([]);
+      }
     } catch (error) {
       console.error('Error fetching documents:', error);
+      // Fallback to empty array on error
+      setDocuments([]);
+      showError('Failed to load documents. Please try again.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleDeleteDocument = async (docName) => {
+    if (!window.confirm(`Are you sure you want to delete "${docName}"? This action cannot be undone.`)) {
+      return;
+    }
+
+    setDeleting(docName);
+    try {
+      const user = JSON.parse(localStorage.getItem('user') || '{}');
+      const token = localStorage.getItem('token');
+
+      const response = await fetch(`http://localhost:8001/delete_document`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          user_id: user.uid,
+          doc_name: docName
+        })
+      });
+
+      if (response.ok) {
+        // Remove document from local state
+        setDocuments(prev => prev.filter(doc => doc.name !== docName));
+        showSuccess(`Document "${docName}" deleted successfully`);
+      } else {
+        const errorData = await response.json();
+        showError(errorData.detail || 'Failed to delete document');
+      }
+    } catch (error) {
+      console.error('Error deleting document:', error);
+      showError('Network error. Please check your connection and try again.');
+    } finally {
+      setDeleting(null);
     }
   };
 
@@ -75,6 +123,7 @@ const DocumentsPage = () => {
 
   return (
     <Layout>
+      <ToastContainer toasts={toasts} removeToast={removeToast} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Header */}
         <div className="flex justify-between items-center mb-8">
@@ -138,8 +187,17 @@ const DocumentsPage = () => {
                     <Eye size={14} className="mr-1" />
                     View
                   </Button>
-                  <Button variant="ghost" size="sm">
-                    <Trash2 size={14} />
+                  <Button 
+                    variant="ghost" 
+                    size="sm"
+                    onClick={() => handleDeleteDocument(doc.name)}
+                    disabled={deleting === doc.name}
+                  >
+                    {deleting === doc.name ? (
+                      <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-red-400"></div>
+                    ) : (
+                      <Trash2 size={14} />
+                    )}
                   </Button>
                 </div>
               </Card>

@@ -1,18 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { Calendar, MessageSquare, FileText, Filter, Search } from 'lucide-react';
+import { motion } from 'framer-motion';
 import Layout from '../components/Layout';
 import Card from '../components/ui/Card';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
+import { useToast, ToastContainer } from '../components/ui/Toast';
 import axios from 'axios';
 
 const QueryHistoryPage = () => {
+  const { toasts, addToast, removeToast, showSuccess, showError, showWarning } = useToast();
   const [queries, setQueries] = useState([]);
   const [filteredQueries, setFilteredQueries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [selectedDoc, setSelectedDoc] = useState('');
+  const [selectedDocument, setSelectedDocument] = useState('');
   const [dateFilter, setDateFilter] = useState('');
 
   useEffect(() => {
@@ -21,51 +24,41 @@ const QueryHistoryPage = () => {
 
   useEffect(() => {
     filterQueries();
-  }, [queries, searchTerm, selectedDoc, dateFilter]);
+  }, [queries, searchTerm, selectedDocument, dateFilter]);
 
   const fetchQueryHistory = async () => {
     try {
       const user = JSON.parse(localStorage.getItem('user') || '{}');
       const token = localStorage.getItem('token');
       
-      // Simulate query history data since we need user_id for the actual API
-      setQueries([
-        {
-          id: 1,
-          query: "What is covered under my vehicle insurance?",
-          doc_name: "Vehicle Insurance Policy",
-          response: {
-            decision: "information",
-            amount: 0,
-            justifications: ["Your vehicle insurance covers third-party liability, own damage, and theft protection."]
-          },
-          timestamp: "2024-01-15T10:30:00Z"
-        },
-        {
-          id: 2,
-          query: "How much is my premium?",
-          doc_name: "Vehicle Insurance Policy",
-          response: {
-            decision: "information",
-            amount: 15000,
-            justifications: ["Your annual premium is ₹15,000 for comprehensive coverage."]
-          },
-          timestamp: "2024-01-14T15:45:00Z"
-        },
-        {
-          id: 3,
-          query: "Are medical expenses covered in accidents?",
-          doc_name: "Health Insurance Policy",
-          response: {
-            decision: "approved",
-            amount: 500000,
-            justifications: ["Medical expenses up to ₹5,00,000 are covered for accident-related treatments."]
-          },
-          timestamp: "2024-01-13T09:15:00Z"
+      if (!user.uid || !token) {
+        setQueries([]);
+        return;
+      }
+
+      const response = await axios.get(`http://localhost:8001/history?user_id=${user.uid}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
         }
-      ]);
+      });
+
+      if (response.data && response.data.history) {
+        const formattedQueries = response.data.history.map((item, index) => ({
+          id: index + 1,
+          query: item.query,
+          doc_name: item.doc_name,
+          response: item.response,
+          timestamp: item.timestamp ? new Date(item.timestamp.seconds * 1000).toISOString() : new Date().toISOString()
+        }));
+        setQueries(formattedQueries);
+      } else {
+        setQueries([]);
+      }
     } catch (error) {
       console.error('Error fetching query history:', error);
+      setQueries([]);
+      showError('Failed to load query history. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -80,8 +73,8 @@ const QueryHistoryPage = () => {
       );
     }
 
-    if (selectedDoc) {
-      filtered = filtered.filter(q => q.doc_name === selectedDoc);
+    if (selectedDocument) {
+      filtered = filtered.filter(q => q.doc_name === selectedDocument);
     }
 
     if (dateFilter) {
@@ -125,9 +118,10 @@ const QueryHistoryPage = () => {
       <Layout>
         <div className="flex items-center justify-center min-h-[60vh]">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white"></div>
-        </div>
-      </Layout>
-    );
+      </div>
+      <ToastContainer toasts={toasts} removeToast={removeToast} />
+    </Layout>
+  );
   }
 
   return (
@@ -155,8 +149,8 @@ const QueryHistoryPage = () => {
 
             <div>
               <select
-                value={selectedDoc}
-                onChange={(e) => setSelectedDoc(e.target.value)}
+                value={selectedDocument}
+                onChange={(e) => setSelectedDocument(e.target.value)}
                 className="w-full px-4 py-3 rounded-lg bg-white/10 border border-white/20 text-white backdrop-blur-sm focus:outline-none focus:ring-2 focus:ring-white/30 focus:border-white/40"
               >
                 <option value="">All Documents</option>
@@ -178,7 +172,7 @@ const QueryHistoryPage = () => {
             </div>
           </div>
 
-          {(searchTerm || selectedDoc || dateFilter) && (
+          {(searchTerm || selectedDocument || dateFilter) && (
             <div className="mt-4 flex items-center justify-between">
               <p className="text-white/70 text-sm">
                 Showing {filteredQueries.length} of {queries.length} queries
@@ -188,7 +182,7 @@ const QueryHistoryPage = () => {
                 size="sm"
                 onClick={() => {
                   setSearchTerm('');
-                  setSelectedDoc('');
+                  setSelectedDocument('');
                   setDateFilter('');
                 }}
               >

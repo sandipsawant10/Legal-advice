@@ -48,22 +48,17 @@ const RegisterPage = () => {
     }
 
     try {
-      // Since the backend doesn't have a register endpoint, we'll simulate it
-      // In a real app, you would call your backend's register endpoint
-      const userData = {
+      // Call the backend register endpoint
+      const response = await axios.post('http://localhost:8001/register', {
         name: formData.name,
         email: formData.email,
         phone: formData.phone,
-        id: Date.now().toString(), // Simulate user ID
-        joinDate: new Date().toISOString()
-      };
-
-      // Simulate API delay
-      await new Promise(resolve => setTimeout(resolve, 1000));
+        password: formData.password
+      });
 
       // Store user data
-      localStorage.setItem('user', JSON.stringify(userData));
-      localStorage.setItem('token', 'dummy-token');
+      localStorage.setItem('user', JSON.stringify(response.data));
+      localStorage.setItem('token', 'dummy-token'); // In real app, use proper JWT token
       
       setSuccess('Account created successfully! Redirecting...');
       
@@ -73,7 +68,7 @@ const RegisterPage = () => {
       }, 1500);
 
     } catch (err) {
-      setError('Registration failed. Please try again.');
+      setError(err.response?.data?.detail || 'Registration failed. Please try again.');
     } finally {
       setLoading(false);
     }
