@@ -520,5 +520,10 @@ async def get_history(user_id: str, doc_name: str = None, start_date: str = None
         raise HTTPException(status_code=401, detail="Invalid authentication token")
     except Exception as e:
         logger.error(f"History error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error retrieving history: {str(e)}")
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)
 
 
