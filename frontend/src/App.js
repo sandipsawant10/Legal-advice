@@ -15,10 +15,7 @@ import QueryHistoryPage from './pages/QueryHistoryPage';
 import ProfilePage from './pages/ProfilePage';
 
 function App() {
-  useEffect(() => {
-    // Clear any stale authentication cache on app startup
-    clearAuthCache();
-  }, []);
+  // Removed clearAuthCache() from startup to prevent clearing valid user sessions
 
   return (
     <Router>

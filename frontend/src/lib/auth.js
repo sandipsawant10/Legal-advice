@@ -87,8 +87,8 @@ export const makeAuthenticatedRequest = async (url, options = {}, retryCount = 0
       });
       
       if (response.status === 401) {
-        // Still unauthorized, redirect to login
-        logout();
+        // Still unauthorized, don't auto-redirect to allow page to handle error
+        logout(false);
         throw new Error('Authentication failed');
       }
     }
@@ -152,8 +152,8 @@ export const makeAuthenticatedFileUpload = async (url, formData, options = {}) =
       });
       
       if (response.status === 401) {
-        // Still unauthorized, redirect to login
-        logout();
+        // Still unauthorized, don't auto-redirect to allow page to handle error
+        logout(false);
         throw new Error('Authentication failed');
       }
     }
@@ -182,8 +182,10 @@ export const clearAuthCache = () => {
 };
 
 // Logout user
-export const logout = () => {
+export const logout = (autoRedirect = true) => {
   clearAuthCache();
   auth.signOut();
-  window.location.href = '/login';
+  if (autoRedirect) {
+    window.location.href = '/login';
+  }
 };
