@@ -72,6 +72,7 @@ const Toast = ({ message, type = 'info', duration = 5000, onClose }) => {
 };
 
 // Toast container component
+<<<<<<< HEAD
 export const ToastContainer = ({ toasts = [], removeToast }) => {
   // Safety check to ensure toasts is always an array
   const safeToasts = Array.isArray(toasts) ? toasts : [];
@@ -79,12 +80,22 @@ export const ToastContainer = ({ toasts = [], removeToast }) => {
   return (
     <div className="toast-container fixed top-4 right-4 z-50 space-y-2">
       {safeToasts.map((toast) => (
+=======
+export const ToastContainer = ({ toasts, removeToast }) => {
+  return (
+    <div className="fixed top-4 right-4 z-50 space-y-2">
+      {toasts.map((toast) => (
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
         <Toast
           key={toast.id}
           message={toast.message}
           type={toast.type}
           duration={toast.duration}
+<<<<<<< HEAD
           onClose={() => removeToast && removeToast(toast.id)}
+=======
+          onClose={() => removeToast(toast.id)}
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
         />
       ))}
     </div>

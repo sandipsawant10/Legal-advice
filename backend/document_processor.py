@@ -5,9 +5,16 @@ from firebase_admin import credentials, firestore
 import base64
 import os
 
+<<<<<<< HEAD
 def get_db():
     """Get Firestore client. Firebase must be initialized first."""
     return firestore.client()
+=======
+if not firebase_admin._apps:
+    cred = credentials.Certificate("firebase_credentials.json")
+    firebase_admin.initialize_app(cred)
+db = firestore.client()
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 
 def clean_text(text):
     """Remove OCR noise and generic headers."""
@@ -53,8 +60,11 @@ def split_base64(data, max_size=1_000_000):
 def process_document(document_content, is_pdf=False, user_id="test_user", doc_name="test_doc"):
     """Process document, store PDF and sections in Firestore with splitting for >1 MB."""
     try:
+<<<<<<< HEAD
         db = get_db()  # Get Firestore client
         
+=======
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
         if is_pdf:
             file_size_mb = os.path.getsize(document_content) / (1024 * 1024)
             if file_size_mb > 5:

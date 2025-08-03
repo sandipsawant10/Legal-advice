@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 import React, { useState, useEffect, useCallback } from 'react';
 import { Send, FileText, MessageSquare, CheckCircle, XCircle, Info, AlertCircle } from 'lucide-react';
 import Layout from '../components/Layout';
@@ -11,12 +12,27 @@ import { API_ENDPOINTS } from '../config/api';
 
 const QueryPage = () => {
   const { toasts, removeToast, showSuccess, showError } = useToast();
+=======
+import React, { useState, useEffect } from 'react';
+import { Send, FileText, MessageSquare, CheckCircle, XCircle, Info, AlertCircle } from 'lucide-react';
+import Layout from '../components/Layout';
+import Card from '../components/ui/Card';
+import Input from '../components/ui/Input';
+import Button from '../components/ui/Button';
+import Badge from '../components/ui/Badge';
+import { useToast, ToastContainer } from '../components/ui/Toast';
+import axios from 'axios';
+
+const QueryPage = () => {
+  const { toasts, addToast, removeToast, showSuccess, showError, showWarning } = useToast();
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
   const [documents, setDocuments] = useState([]);
   const [selectedDocument, setSelectedDocument] = useState('');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
+<<<<<<< HEAD
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const fetchDocuments = useCallback(async () => {
@@ -24,11 +40,33 @@ const QueryPage = () => {
       const user = JSON.parse(localStorage.getItem('user') || '{}');
       
       if (!user.uid) {
+=======
+
+  useEffect(() => {
+    fetchDocuments();
+  }, []);
+
+  const fetchDocuments = async () => {
+    try {
+      const user = JSON.parse(localStorage.getItem('user') || '{}');
+      const token = localStorage.getItem('token');
+      
+      if (!user.uid || !token) {
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
         setDocuments([]);
         return;
       }
 
+<<<<<<< HEAD
       const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.DOCUMENTS}?user_id=${user.uid}`);
+=======
+      const response = await axios.get(`http://localhost:8001/documents?user_id=${user.uid}`, {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 
       if (response.data && response.data.documents) {
         const formattedDocs = response.data.documents.map(doc => ({
@@ -44,11 +82,15 @@ const QueryPage = () => {
       setDocuments([]);
       showError('Failed to load documents. Please try again.');
     }
+<<<<<<< HEAD
   }, [showError]);
 
   useEffect(() => {
     fetchDocuments();
   }, [fetchDocuments]);
+=======
+  };
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -64,6 +106,7 @@ const QueryPage = () => {
     setResult(null);
 
     try {
+<<<<<<< HEAD
       const response = await makeAuthenticatedRequest(
         API_ENDPOINTS.PROCESS_QUERY,
         {
@@ -72,13 +115,31 @@ const QueryPage = () => {
             query: query.trim(),
             doc_name: selectedDocument
           })
+=======
+      const token = localStorage.getItem('token');
+      const response = await axios.post(
+        'http://localhost:8001/process_query',
+        {
+          query: query.trim(),
+          doc_name: selectedDocument
+        },
+        {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          }
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
         }
       );
 
       setResult(response.data);
       showSuccess('Query processed successfully!');
     } catch (err) {
+<<<<<<< HEAD
       const errorMsg = err.message || 'Query processing failed';
+=======
+      const errorMsg = err.response?.data?.detail || 'Query processing failed';
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
       setError(errorMsg);
       showError(errorMsg);
     } finally {
@@ -113,12 +174,16 @@ const QueryPage = () => {
   };
 
   return (
+<<<<<<< HEAD
     <>
       <FixedButton 
         isOpen={isMenuOpen}
         onClick={() => setIsMenuOpen(!isMenuOpen)}
       />
       <Layout>
+=======
+    <Layout>
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
       <div className="max-w-4xl mx-auto px-4 py-8">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-white mb-2">Ask a Question</h1>
@@ -304,8 +369,12 @@ const QueryPage = () => {
         </Card>
       </div>
       <ToastContainer toasts={toasts} removeToast={removeToast} />
+<<<<<<< HEAD
       </Layout>
     </>
+=======
+    </Layout>
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
   );
 };
 

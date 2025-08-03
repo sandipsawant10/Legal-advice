@@ -1,21 +1,33 @@
 import React, { useState, useEffect } from 'react';
+<<<<<<< HEAD
 import { User, Mail, Phone, Calendar, Shield, Edit2, Edit3, Save, X } from 'lucide-react';
+=======
+import { User, Mail, Phone, Calendar, Shield, Edit3, Save, X } from 'lucide-react';
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 import Layout from '../components/Layout';
 import Card from '../components/ui/Card';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
+<<<<<<< HEAD
 import FixedButton from '../components/ui/FixedButton';
 import Badge from '../components/ui/Badge';
 import { useToast, ToastContainer } from '../components/ui/Toast';
 import { makeAuthenticatedRequest } from '../lib/auth';
 import { API_ENDPOINTS } from '../config/api';
+=======
+import Badge from '../components/ui/Badge';
+import { useToast, ToastContainer } from '../components/ui/Toast';
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 
 const ProfilePage = () => {
   const [user, setUser] = useState({});
   const [editedUser, setEditedUser] = useState({});
   const [isEditing, setIsEditing] = useState(false);
   const [loading, setLoading] = useState(false);
+<<<<<<< HEAD
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+=======
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
   const { toasts, addToast, removeToast, showSuccess, showError } = useToast();
 
   useEffect(() => {
@@ -47,7 +59,11 @@ const ProfilePage = () => {
         return;
       }
 
+<<<<<<< HEAD
       const response = await fetch(`${API_ENDPOINTS.PROFILE}?user_id=${userId}`, {
+=======
+      const response = await fetch(`http://localhost:8001/profile?user_id=${userId}`, {
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
         method: 'GET',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -124,7 +140,11 @@ const ProfilePage = () => {
       if (token) {
         // In a real implementation, you would call a backend API to update user profile
         // For now, we'll update localStorage and simulate success
+<<<<<<< HEAD
         const response = await fetch(API_ENDPOINTS.UPDATE_PROFILE, {
+=======
+        const response = await fetch('http://localhost:8001/update_profile', {
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${token}`,
@@ -191,6 +211,7 @@ const ProfilePage = () => {
   };
 
   return (
+<<<<<<< HEAD
     <>
       <FixedButton 
         isMenuOpen={isMenuOpen} 
@@ -198,6 +219,10 @@ const ProfilePage = () => {
       />
       <Layout>
         <div className="max-w-4xl mx-auto px-4 py-8">
+=======
+    <Layout>
+      <div className="max-w-4xl mx-auto px-4 py-8">
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-white mb-2">Profile</h1>
           <p className="text-white/70">
@@ -395,10 +420,16 @@ const ProfilePage = () => {
             </Card>
           </div>
         </div>
+<<<<<<< HEAD
         </div>
         <ToastContainer toasts={toasts} removeToast={removeToast} />
       </Layout>
     </>
+=======
+      </div>
+      <ToastContainer toasts={toasts} removeToast={removeToast} />
+    </Layout>
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
   );
 };
 

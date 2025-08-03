@@ -1,16 +1,23 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Mail, Lock, Shield, User, Phone } from 'lucide-react';
+<<<<<<< HEAD
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../firebase';
+=======
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 import Layout from '../components/Layout';
 import Card from '../components/ui/Card';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
+<<<<<<< HEAD
 import FixedButton from '../components/ui/FixedButton';
 import { useToast, ToastContainer } from '../components/ui/Toast';
 import axios from 'axios';
 import { API_ENDPOINTS } from '../config/api';
+=======
+import axios from 'axios';
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 
 const RegisterPage = () => {
   const [formData, setFormData] = useState({
@@ -23,9 +30,13 @@ const RegisterPage = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+<<<<<<< HEAD
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const navigate = useNavigate();
   const { toasts, removeToast, showSuccess, showError } = useToast();
+=======
+  const navigate = useNavigate();
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 
   const handleChange = (e) => {
     setFormData({
@@ -55,6 +66,7 @@ const RegisterPage = () => {
     }
 
     try {
+<<<<<<< HEAD
       // Create user with Firebase Auth
       const userCredential = await createUserWithEmailAndPassword(auth, formData.email, formData.password);
       const user = userCredential.user;
@@ -64,15 +76,25 @@ const RegisterPage = () => {
       
       // Call the backend register endpoint
       const response = await axios.post(API_ENDPOINTS.REGISTER, {
+=======
+      // Call the backend register endpoint
+      const response = await axios.post('http://localhost:8001/register', {
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
         name: formData.name,
         email: formData.email,
         phone: formData.phone,
         password: formData.password
       });
 
+<<<<<<< HEAD
       // Store user data and token
       localStorage.setItem('user', JSON.stringify(response.data));
       localStorage.setItem('token', idToken);
+=======
+      // Store user data
+      localStorage.setItem('user', JSON.stringify(response.data));
+      localStorage.setItem('token', 'dummy-token'); // In real app, use proper JWT token
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
       
       setSuccess('Account created successfully! Redirecting...');
       
@@ -82,6 +104,7 @@ const RegisterPage = () => {
       }, 1500);
 
     } catch (err) {
+<<<<<<< HEAD
       if (err.code) {
         // Firebase Auth error
         switch (err.code) {
@@ -100,12 +123,16 @@ const RegisterPage = () => {
       } else {
         setError(err.response?.data?.detail || 'Registration failed. Please try again.');
       }
+=======
+      setError(err.response?.data?.detail || 'Registration failed. Please try again.');
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
     } finally {
       setLoading(false);
     }
   };
 
   return (
+<<<<<<< HEAD
     <>
       <FixedButton 
         isMenuOpen={isMenuOpen} 
@@ -114,6 +141,11 @@ const RegisterPage = () => {
       <Layout showHeader={false}>
         <div className="min-h-screen flex items-center justify-center p-4">
           <Card className="w-full max-w-md">
+=======
+    <Layout showHeader={false}>
+      <div className="min-h-screen flex items-center justify-center p-4">
+        <Card className="w-full max-w-md">
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
           <div className="text-center mb-8">
             <div className="flex justify-center mb-4">
               <div className="p-3 rounded-full bg-white/10">
@@ -227,10 +259,15 @@ const RegisterPage = () => {
             </p>
           </div>
         </Card>
+<<<<<<< HEAD
         </div>
         <ToastContainer toasts={toasts} removeToast={removeToast} />
       </Layout>
     </>
+=======
+      </div>
+    </Layout>
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
   );
 };
 

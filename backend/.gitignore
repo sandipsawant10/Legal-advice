@@ -1,5 +1,8 @@
 firebase_credentials.json
+<<<<<<< HEAD
 firebase-service-account.json
+=======
+>>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 venv/
 __pycache__/
 *.pyc
