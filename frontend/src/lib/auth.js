@@ -2,19 +2,43 @@ import { auth } from '../firebase';
 import { onAuthStateChanged } from 'firebase/auth';
 
 // Get current user's token (cached or fresh if needed)
-export const getCurrentUserToken = async (forceRefresh = false) => {
+export const getCurrentUserToken = async (forceRefresh = false, retryCount = 0) => {
   return new Promise((resolve, reject) => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       unsubscribe();
       if (user) {
         try {
-          // Only force refresh if explicitly requested or token is near expiry
+          console.log('Getting token for user:', user.uid, 'forceRefresh:', forceRefresh, 'retry:', retryCount);
+          
+          // Add a small delay before getting token to ensure user is fully authenticated
+          if (retryCount === 0) {
+            await new Promise(resolve => setTimeout(resolve, 1000));
+          }
+          
           const token = await user.getIdToken(forceRefresh);
+          console.log('Token obtained successfully, length:', token.length);
           resolve(token);
         } catch (error) {
+          console.error('Error getting token:', error);
+          
+          // If this is a JWT signature error and we haven't retried yet, try once more with force refresh
+          if (error.message && error.message.includes('Invalid JWT Signature') && retryCount < 2) {
+            console.log('JWT signature error, retrying with force refresh...');
+            setTimeout(async () => {
+              try {
+                const retryToken = await getCurrentUserToken(true, retryCount + 1);
+                resolve(retryToken);
+              } catch (retryError) {
+                reject(retryError);
+              }
+            }, 1000 * (retryCount + 1)); // Exponential backoff
+            return;
+          }
+          
           reject(error);
         }
       } else {
+        console.log('No user authenticated');
         reject(new Error('User not authenticated'));
       }
     });
@@ -22,15 +46,20 @@ export const getCurrentUserToken = async (forceRefresh = false) => {
 };
 
 // Make authenticated API request with smart token management
-export const makeAuthenticatedRequest = async (url, options = {}) => {
+export const makeAuthenticatedRequest = async (url, options = {}, retryCount = 0) => {
   try {
-    // First try with cached token
-    let token = localStorage.getItem('token');
-    
-    // If no token in localStorage, get a fresh one
-    if (!token) {
-      token = await getCurrentUserToken();
-      localStorage.setItem('token', token);
+    // Always get a fresh token to avoid stale token issues
+    let token;
+    try {
+      token = await getCurrentUserToken(false);
+    } catch (tokenError) {
+      // If token retrieval fails with JWT signature error, try force refresh
+      if (tokenError.message && tokenError.message.includes('Invalid JWT Signature') && retryCount < 1) {
+        console.log('Token retrieval failed with JWT error, retrying with force refresh...');
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        return makeAuthenticatedRequest(url, options, retryCount + 1);
+      }
+      throw tokenError;
     }
     
     // Make request with token
@@ -43,11 +72,10 @@ export const makeAuthenticatedRequest = async (url, options = {}) => {
       }
     });
 
-    // If 401, try once more with fresh token
+    // If 401, try once more with force refreshed token
     if (response.status === 401) {
       console.log('Token expired, refreshing...');
       token = await getCurrentUserToken(true); // Force refresh
-      localStorage.setItem('token', token);
       
       response = await fetch(url, {
         ...options,
@@ -88,14 +116,8 @@ export const makeAuthenticatedFileUpload = async (url, formData, options = {}) =
   try {
     console.log('makeAuthenticatedFileUpload called with URL:', url);
     
-    // First try with cached token
-    let token = localStorage.getItem('token');
-    
-    // If no token in localStorage, get a fresh one
-    if (!token) {
-      token = await getCurrentUserToken();
-      localStorage.setItem('token', token);
-    }
+    // Always get a fresh token to avoid stale token issues
+    let token = await getCurrentUserToken(false);
     
     console.log('Got token, length:', token.length);
     console.log('Making fetch request...');
@@ -118,7 +140,6 @@ export const makeAuthenticatedFileUpload = async (url, formData, options = {}) =
     if (response.status === 401) {
       console.log('Token expired, refreshing for file upload...');
       token = await getCurrentUserToken(true); // Force refresh
-      localStorage.setItem('token', token);
       
       response = await fetch(url, {
         method: 'POST',
@@ -147,17 +168,22 @@ export const makeAuthenticatedFileUpload = async (url, formData, options = {}) =
   }
 };
 
-// Check if user is authenticated and token is valid
+// Check if user is authenticated
 export const isAuthenticated = () => {
   const user = localStorage.getItem('user');
-  const token = localStorage.getItem('token');
-  return user && token;
+  return user && auth.currentUser;
+};
+
+// Clear cached authentication data
+export const clearAuthCache = () => {
+  localStorage.removeItem('user');
+  localStorage.removeItem('token'); // Remove any old cached tokens
+  console.log('Authentication cache cleared');
 };
 
 // Logout user
 export const logout = () => {
-  localStorage.removeItem('user');
-  localStorage.removeItem('token');
+  clearAuthCache();
   auth.signOut();
   window.location.href = '/login';
 };

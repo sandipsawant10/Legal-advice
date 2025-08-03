@@ -1,13 +1,17 @@
 import re
 import pdfplumber
 import firebase_admin
-from firebase_admin import credentials, firestore
+from firebase_admin import credentials, db
 import base64
 import os
 
-def get_db():
-    """Get Firestore client. Firebase must be initialized first."""
-    return firestore.client()
+def get_db_ref():
+    """Get Firebase Realtime Database reference. Firebase must be initialized first."""
+    try:
+        return db.reference()
+    except Exception as e:
+        print(f"Database connection error: {e}")
+        return None
 
 def clean_text(text):
     """Remove OCR noise and generic headers."""
@@ -51,9 +55,13 @@ def split_base64(data, max_size=1_000_000):
     return chunks
 
 def process_document(document_content, is_pdf=False, user_id="test_user", doc_name="test_doc"):
-    """Process document, store PDF and sections in Firestore with splitting for >1 MB."""
+    """Process document, store PDF and sections in Firebase Realtime Database with splitting for >1 MB."""
     try:
-        db = get_db()  # Get Firestore client
+        db_ref = get_db_ref()  # Get Firebase Realtime Database reference
+        
+        if not db_ref:
+            print("Warning: Database not available, processing document without storage")
+            # Continue with text processing even if database is not available
         
         if is_pdf:
             file_size_mb = os.path.getsize(document_content) / (1024 * 1024)
@@ -65,43 +73,54 @@ def process_document(document_content, is_pdf=False, user_id="test_user", doc_na
                 pdf_data = f.read()
                 pdf_base64 = base64.b64encode(pdf_data).decode("utf-8")
 
-            if len(pdf_base64) > 1_000_000:
-                chunks = split_base64(pdf_base64)
-                doc_ref = db.collection("users").document(user_id).collection("documents").document(doc_name)
-                doc_ref.set({
-                    "name": doc_name,
-                    "chunk_count": len(chunks),
-                    "uploaded_at": firestore.SERVER_TIMESTAMP
-                })
-                for i, chunk in enumerate(chunks):
-                    chunk_ref = db.collection("users").document(user_id).collection("documents").document(f"{doc_name}_chunk_{i}")
-                    chunk_ref.set({
-                        "data": chunk,
-                        "chunk_index": i,
-                        "total_chunks": len(chunks)
-                    })
-            else:
-                doc_ref = db.collection("users").document(user_id).collection("documents").document(doc_name)
-                doc_ref.set({
-                    "name": doc_name,
-                    "data": pdf_base64,
-                    "uploaded_at": firestore.SERVER_TIMESTAMP
-                })
+            # Store document data in Firebase Realtime Database
+            if db_ref:
+                try:
+                    if len(pdf_base64) > 1_000_000:
+                        chunks = split_base64(pdf_base64)
+                        doc_ref = db_ref.child("users").child(user_id).child("documents").child(doc_name)
+                        doc_ref.set({
+                            "name": doc_name,
+                            "chunk_count": len(chunks),
+                            "uploaded_at": {"timestamp": "server_timestamp"}
+                        })
+                        for i, chunk in enumerate(chunks):
+                            chunk_ref = db_ref.child("users").child(user_id).child("documents").child(f"{doc_name}_chunk_{i}")
+                            chunk_ref.set({
+                                "data": chunk,
+                                "chunk_index": i,
+                                "total_chunks": len(chunks)
+                            })
+                    else:
+                        doc_ref = db_ref.child("users").child(user_id).child("documents").child(doc_name)
+                        doc_ref.set({
+                            "name": doc_name,
+                            "data": pdf_base64,
+                            "uploaded_at": {"timestamp": "server_timestamp"}
+                        })
+                except Exception as db_error:
+                    print(f"Database storage error: {db_error}")
+                    # Continue processing even if database storage fails
         else:
             text = document_content
             pdf_base64 = None
 
         cleaned_text = clean_text(text)
-
         sections = extract_sections(cleaned_text)
 
-        for section in sections:
-            section_ref = db.collection("users").document(user_id).collection("sections").document(section["section_id"])
-            section_ref.set({
-                "section_id": section["section_id"],
-                "text": section["text"],
-                "doc_name": doc_name
-            })
+        # Store sections in Firebase Realtime Database
+        if db_ref:
+            try:
+                for section in sections:
+                    section_ref = db_ref.child("users").child(user_id).child("sections").child(section["section_id"])
+                    section_ref.set({
+                        "section_id": section["section_id"],
+                        "text": section["text"],
+                        "doc_name": doc_name
+                    })
+            except Exception as db_error:
+                print(f"Section storage error: {db_error}")
+                # Continue processing even if section storage fails
 
         return sections
     except Exception as e:

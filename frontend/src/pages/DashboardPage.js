@@ -8,6 +8,7 @@ import Badge from '../components/ui/Badge';
 import { GlowingCards, GlowingCard } from '../components/ui/GlowingCards';
 import MorphingNavigation from '../components/ui/MorphingNavigation';
 import { makeAuthenticatedRequest, logout } from '../lib/auth';
+import { API_ENDPOINTS } from '../config/api';
 
 const DashboardPage = () => {
   const [stats, setStats] = useState({
@@ -40,14 +41,14 @@ const DashboardPage = () => {
         const startTime = Date.now();
 
         const response = await makeAuthenticatedRequest(
-          `http://localhost:8001/history?user_id=${user.uid}&limit=20`
+          `${API_ENDPOINTS.HISTORY}?user_id=${user.uid}&limit=20`
         );
 
         const fetchTime = Date.now() - startTime;
         console.log(`Dashboard data fetch took ${fetchTime}ms`);
 
         if (response.ok) {
-          const data = await response.json();
+          const data = response.data;
           console.log('Dashboard data received:', data);
           
           const history = data.history || [];

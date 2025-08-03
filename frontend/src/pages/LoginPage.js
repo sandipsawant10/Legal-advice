@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, LogIn, Shield, Mail, Lock } from 'lucide-react';
+import { Shield, Mail, Lock } from 'lucide-react';
 import Layout from '../components/Layout';
 import Card from '../components/ui/Card';
 import Input from '../components/ui/Input';
@@ -10,7 +10,7 @@ import { useToast, ToastContainer } from '../components/ui/Toast';
 import { API_ENDPOINTS } from '../config/api';
 import { auth } from '../firebase';
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import axios from 'axios';
+import { makeAuthenticatedRequest } from '../lib/auth';
 
 const LoginPage = () => {
   const [formData, setFormData] = useState({
@@ -21,7 +21,7 @@ const LoginPage = () => {
   const [error, setError] = useState('');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const navigate = useNavigate();
-  const { toasts, removeToast, showSuccess, showError } = useToast();
+  const { toasts, removeToast } = useToast();
 
   const handleChange = (e) => {
     setFormData({
@@ -40,29 +40,31 @@ const LoginPage = () => {
       const userCredential = await signInWithEmailAndPassword(auth, formData.email, formData.password);
       const user = userCredential.user;
       
-      // Get the ID token
-      const idToken = await user.getIdToken();
+      // Wait briefly to ensure the user is fully authenticated
+      await new Promise(resolve => setTimeout(resolve, 500));
       
       // Get user data from backend using authenticated request
-      const response = await axios.post(API_ENDPOINTS.LOGIN, 
-        { email: formData.email },
-        {
-          headers: {
-            'Authorization': `Bearer ${idToken}`,
-            'Content-Type': 'application/json'
-          }
-        }
-      );
+      console.log('Making authenticated request to:', API_ENDPOINTS.LOGIN);
       
-      // Store user data and token
+      const response = await makeAuthenticatedRequest(API_ENDPOINTS.LOGIN, {
+        method: 'POST',
+        body: JSON.stringify({ email: formData.email })
+      });
+      
+      console.log('Backend response:', response.data);
+      
+      // Store user data (no longer storing token in localStorage)
       localStorage.setItem('user', JSON.stringify(response.data));
-      localStorage.setItem('token', idToken);
       
       // Small delay to ensure auth state is properly updated
       setTimeout(() => {
         navigate('/dashboard');
       }, 100);
     } catch (err) {
+      console.error('Login error:', err);
+      console.error('Error response:', err.response?.data);
+      console.error('Error status:', err.response?.status);
+      
       if (err.code) {
         // Firebase Auth error
         switch (err.code) {
@@ -82,7 +84,9 @@ const LoginPage = () => {
             setError('Login failed. Please try again');
         }
       } else {
-        setError(err.response?.data?.detail || 'Login failed');
+        // Backend API error
+        const errorMessage = err.message || 'Login failed';
+        setError(`Backend error: ${errorMessage}`);
       }
     } finally {
       setLoading(false);

@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
 import SmoothCursor from './components/SmoothCursor';
+import { clearAuthCache } from './lib/auth';
 
 // Pages
 import LoginPage from './pages/LoginPage';
@@ -14,6 +15,11 @@ import QueryHistoryPage from './pages/QueryHistoryPage';
 import ProfilePage from './pages/ProfilePage';
 
 function App() {
+  useEffect(() => {
+    // Clear any stale authentication cache on app startup
+    clearAuthCache();
+  }, []);
+
   return (
     <Router>
       <div className="App">
