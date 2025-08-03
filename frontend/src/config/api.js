@@ -1,0 +1,23 @@
+// API Configuration
+export const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8002';
+
+// API Endpoints
+export const API_ENDPOINTS = {
+  // Authentication
+  LOGIN: `${API_BASE_URL}/login`,
+  REGISTER: `${API_BASE_URL}/register`,
+  
+  // Documents
+  DOCUMENTS: `${API_BASE_URL}/documents`,
+  UPLOAD_DOCUMENT: `${API_BASE_URL}/upload_document`,
+  DELETE_DOCUMENT: `${API_BASE_URL}/delete_document`,
+  VIEW_DOCUMENT: `${API_BASE_URL}/view_document`,
+  
+  // Query
+  PROCESS_QUERY: `${API_BASE_URL}/process_query`,
+  HISTORY: `${API_BASE_URL}/history`,
+  
+  // Profile
+  PROFILE: `${API_BASE_URL}/profile`,
+  UPDATE_PROFILE: `${API_BASE_URL}/update_profile`
+};

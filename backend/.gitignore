@@ -1,0 +1,5 @@
+firebase_credentials.json
+firebase-service-account.json
+venv/
+__pycache__/
+*.pyc
