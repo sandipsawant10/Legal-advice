@@ -1,22 +1,15 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-<<<<<<< HEAD
 import { Eye, EyeOff, LogIn, Shield, Mail, Lock } from 'lucide-react';
-=======
-import { Mail, Lock, Shield } from 'lucide-react';
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 import Layout from '../components/Layout';
 import Card from '../components/ui/Card';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
-<<<<<<< HEAD
 import FixedButton from '../components/ui/FixedButton';
 import { useToast, ToastContainer } from '../components/ui/Toast';
 import { API_ENDPOINTS } from '../config/api';
 import { auth } from '../firebase';
 import { signInWithEmailAndPassword } from 'firebase/auth';
-=======
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 import axios from 'axios';
 
 const LoginPage = () => {
@@ -26,13 +19,9 @@ const LoginPage = () => {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-<<<<<<< HEAD
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const navigate = useNavigate();
   const { toasts, removeToast, showSuccess, showError } = useToast();
-=======
-  const navigate = useNavigate();
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 
   const handleChange = (e) => {
     setFormData({
@@ -47,7 +36,6 @@ const LoginPage = () => {
     setError('');
 
     try {
-<<<<<<< HEAD
       // Sign in with Firebase Auth
       const userCredential = await signInWithEmailAndPassword(auth, formData.email, formData.password);
       const user = userCredential.user;
@@ -96,21 +84,12 @@ const LoginPage = () => {
       } else {
         setError(err.response?.data?.detail || 'Login failed');
       }
-=======
-      const response = await axios.post('http://localhost:8001/login', formData);
-      localStorage.setItem('user', JSON.stringify(response.data));
-      localStorage.setItem('token', 'dummy-token'); // Since backend doesn't return token
-      navigate('/dashboard');
-    } catch (err) {
-      setError(err.response?.data?.detail || 'Login failed');
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
     } finally {
       setLoading(false);
     }
   };
 
   return (
-<<<<<<< HEAD
     <>
       <FixedButton 
         isMenuOpen={isMenuOpen} 
@@ -119,11 +98,6 @@ const LoginPage = () => {
       <Layout showHeader={false}>
         <div className="min-h-screen flex items-center justify-center p-4">
           <Card className="w-full max-w-md">
-=======
-    <Layout showHeader={false}>
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <Card className="w-full max-w-md">
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
           <div className="text-center mb-8">
             <div className="flex justify-center mb-4">
               <div className="p-3 rounded-full bg-white/10">
@@ -186,15 +160,10 @@ const LoginPage = () => {
             </p>
           </div>
         </Card>
-<<<<<<< HEAD
         </div>
         <ToastContainer toasts={toasts} removeToast={removeToast} />
       </Layout>
     </>
-=======
-      </div>
-    </Layout>
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
   );
 };
 

@@ -17,10 +17,7 @@ en_core_web_sm @ https://github.com/explosion/spacy-models/releases/download/en_
 fastapi==0.116.1
 filelock==3.18.0
 firebase_admin==7.0.0
-<<<<<<< HEAD
 pyrebase4==4.8.0
-=======
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 fsspec==2025.7.0
 google-api-core==2.25.1
 google-auth==2.40.3

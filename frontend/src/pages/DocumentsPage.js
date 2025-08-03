@@ -5,24 +5,17 @@ import Layout from '../components/Layout';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
-<<<<<<< HEAD
 import FixedButton from '../components/ui/FixedButton';
 import { useToast, ToastContainer } from '../components/ui/Toast';
 import { makeAuthenticatedRequest } from '../lib/auth';
 import { API_ENDPOINTS } from '../config/api';
-=======
-import { useToast, ToastContainer } from '../components/ui/Toast';
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 
 const DocumentsPage = () => {
   const { toasts, addToast, removeToast, showSuccess, showError, showWarning } = useToast();
   const [documents, setDocuments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(null);
-<<<<<<< HEAD
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-=======
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 
   useEffect(() => {
     fetchDocuments();
@@ -31,19 +24,12 @@ const DocumentsPage = () => {
   const fetchDocuments = async () => {
     try {
       const user = JSON.parse(localStorage.getItem('user') || '{}');
-<<<<<<< HEAD
       
       if (!user.uid) {
-=======
-      const token = localStorage.getItem('token');
-      
-      if (!user.uid || !token) {
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
         setDocuments([]);
         return;
       }
 
-<<<<<<< HEAD
       // Fetch documents from Firestore via backend with automatic token refresh
       const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.DOCUMENTS}?user_id=${user.uid}`);
 
@@ -66,26 +52,6 @@ const DocumentsPage = () => {
             sections: doc.sections ? doc.sections.length : 0
           };
         });
-=======
-      // Fetch documents from Firestore via backend
-      const response = await fetch(`http://localhost:8001/documents?user_id=${user.uid}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        const formattedDocs = data.documents.map((doc, index) => ({
-          id: index + 1,
-          name: doc.doc_name,
-          uploadDate: doc.timestamp ? new Date(doc.timestamp.seconds * 1000).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
-          size: `${(Math.random() * 3 + 1).toFixed(1)} MB`, // Simulated size
-          status: doc.sections && doc.sections.length > 0 ? 'processed' : 'processing',
-          sections: doc.sections ? doc.sections.length : 0
-        }));
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
         setDocuments(formattedDocs);
       } else {
         // Fallback to empty array if API fails
@@ -109,46 +75,21 @@ const DocumentsPage = () => {
     setDeleting(docName);
     try {
       const user = JSON.parse(localStorage.getItem('user') || '{}');
-<<<<<<< HEAD
 
       const response = await makeAuthenticatedRequest(API_ENDPOINTS.DELETE_DOCUMENT, {
         method: 'DELETE',
-=======
-      const token = localStorage.getItem('token');
-
-      const response = await fetch(`http://localhost:8001/delete_document`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
         body: JSON.stringify({
           user_id: user.uid,
           doc_name: docName
         })
       });
 
-<<<<<<< HEAD
       // Remove document from local state
       setDocuments(prev => prev.filter(doc => doc.name !== docName));
       showSuccess(`Document "${docName}" deleted successfully`);
     } catch (error) {
       console.error('Error deleting document:', error);
       showError(error.message || 'Network error. Please check your connection and try again.');
-=======
-      if (response.ok) {
-        // Remove document from local state
-        setDocuments(prev => prev.filter(doc => doc.name !== docName));
-        showSuccess(`Document "${docName}" deleted successfully`);
-      } else {
-        const errorData = await response.json();
-        showError(errorData.detail || 'Failed to delete document');
-      }
-    } catch (error) {
-      console.error('Error deleting document:', error);
-      showError('Network error. Please check your connection and try again.');
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
     } finally {
       setDeleting(null);
     }
@@ -169,7 +110,6 @@ const DocumentsPage = () => {
 
   if (loading) {
     return (
-<<<<<<< HEAD
       <>
         <FixedButton 
           isOpen={isMenuOpen}
@@ -181,27 +121,16 @@ const DocumentsPage = () => {
           </div>
         </Layout>
       </>
-=======
-      <Layout>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white"></div>
-        </div>
-      </Layout>
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
     );
   }
 
   return (
-<<<<<<< HEAD
     <>
       <FixedButton 
         isOpen={isMenuOpen}
         onClick={() => setIsMenuOpen(!isMenuOpen)}
       />
       <Layout>
-=======
-    <Layout>
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
       <ToastContainer toasts={toasts} removeToast={removeToast} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Header */}
@@ -210,11 +139,7 @@ const DocumentsPage = () => {
             <h1 className="text-3xl font-bold text-white mb-2">Documents</h1>
             <p className="text-white/70">Manage your insurance policy documents</p>
           </div>
-<<<<<<< HEAD
           <Link to="/upload">
-=======
-          <Link to="/documents/upload">
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
             <Button className="flex items-center space-x-2">
               <Upload size={16} />
               <span>Upload Document</span>
@@ -234,11 +159,7 @@ const DocumentsPage = () => {
             <p className="text-white/70 mb-6">
               Upload your first insurance policy document to get started.
             </p>
-<<<<<<< HEAD
             <Link to="/upload">
-=======
-            <Link to="/documents/upload">
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
               <Button>
                 <Upload size={16} className="mr-2" />
                 Upload Document
@@ -315,12 +236,8 @@ const DocumentsPage = () => {
           </div>
         </Card>
       </div>
-<<<<<<< HEAD
       </Layout>
     </>
-=======
-    </Layout>
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
   );
 };
 

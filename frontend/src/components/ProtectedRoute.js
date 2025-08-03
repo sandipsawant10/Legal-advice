@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 import React, { useState, useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import { onAuthStateChanged } from 'firebase/auth';
@@ -43,19 +42,6 @@ const ProtectedRoute = ({ children }) => {
   }
 
   return authenticated ? children : <Navigate to="/login" replace />;
-=======
-import React from 'react';
-import { Navigate } from 'react-router-dom';
-
-const ProtectedRoute = ({ children }) => {
-  const token = localStorage.getItem('token');
-  
-  if (!token) {
-    return <Navigate to="/login" replace />;
-  }
-
-  return children;
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 };
 
 export default ProtectedRoute;

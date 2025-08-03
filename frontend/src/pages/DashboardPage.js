@@ -7,11 +7,7 @@ import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import { GlowingCards, GlowingCard } from '../components/ui/GlowingCards';
 import MorphingNavigation from '../components/ui/MorphingNavigation';
-<<<<<<< HEAD
 import { makeAuthenticatedRequest, logout } from '../lib/auth';
-=======
-import axios from 'axios';
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 
 const DashboardPage = () => {
   const [stats, setStats] = useState({
@@ -27,7 +23,6 @@ const DashboardPage = () => {
   const navigate = useNavigate();
 
   const handleLogout = () => {
-<<<<<<< HEAD
     logout();
   };
 
@@ -45,14 +40,14 @@ const DashboardPage = () => {
         const startTime = Date.now();
 
         const response = await makeAuthenticatedRequest(
-          `http://localhost:8002/history?user_id=${user.uid}&limit=20`
+          `http://localhost:8001/history?user_id=${user.uid}&limit=20`
         );
 
         const fetchTime = Date.now() - startTime;
         console.log(`Dashboard data fetch took ${fetchTime}ms`);
 
         if (response.ok) {
-          const data = response.data;
+          const data = await response.json();
           console.log('Dashboard data received:', data);
           
           const history = data.history || [];
@@ -82,7 +77,7 @@ const DashboardPage = () => {
             accuracyRate: accuracyRate
           });
         } else {
-          console.error('Failed to fetch dashboard data');
+          console.error('Failed to fetch dashboard data:', response.status, response.statusText);
           setError('Failed to load dashboard data');
           // Set default values on error
           setStats({
@@ -96,30 +91,12 @@ const DashboardPage = () => {
         console.error('Error fetching dashboard data:', error);
         setError('Failed to load dashboard data');
         // Set default values on error
-=======
-    localStorage.removeItem('user');
-    localStorage.removeItem('token');
-    navigate('/login');
-  };
-
-  useEffect(() => {
-    fetchDashboardData();
-  }, []);
-
-  const fetchDashboardData = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      
-      if (!token || !user.uid) {
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
         setStats({
           totalDocuments: 0,
           totalQueries: 0,
           recentActivity: [],
           accuracyRate: 0
         });
-<<<<<<< HEAD
       } finally {
         setLoading(false);
       }
@@ -129,60 +106,6 @@ const DashboardPage = () => {
     const timer = setTimeout(fetchDashboardData, 100);
     return () => clearTimeout(timer);
   }, []);
-=======
-        setLoading(false);
-        return;
-      }
-
-      // Fetch query history to get real data
-      const response = await axios.get(`http://localhost:8001/history?user_id=${user.uid}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-
-      const history = response.data.history || [];
-      
-      // Calculate stats from real data
-      const totalQueries = history.length;
-      const uniqueDocuments = [...new Set(history.map(item => item.doc_name))].length;
-      
-      // Get recent activity from history
-      const recentActivity = history.slice(0, 5).map(item => ({
-        type: 'query',
-        text: `Asked: "${item.query.substring(0, 50)}${item.query.length > 50 ? '...' : ''}"`,
-        time: item.timestamp ? new Date(item.timestamp.seconds * 1000).toLocaleDateString() : 'Recently',
-        doc_name: item.doc_name
-      }));
-
-      // Calculate accuracy rate based on successful responses
-      const successfulQueries = history.filter(item => 
-        item.response && item.response.decision !== 'unknown'
-      ).length;
-      const accuracyRate = totalQueries > 0 ? Math.round((successfulQueries / totalQueries) * 100) : 0;
-
-      setStats({
-        totalDocuments: uniqueDocuments,
-        totalQueries: totalQueries,
-        recentActivity: recentActivity,
-        accuracyRate: accuracyRate
-      });
-
-    } catch (error) {
-      console.error('Error fetching dashboard data:', error);
-      setError('Failed to load dashboard data');
-      // Set default values on error
-      setStats({
-        totalDocuments: 0,
-        totalQueries: 0,
-        recentActivity: [],
-        accuracyRate: 0
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 
   const navigationLinks = [
     {

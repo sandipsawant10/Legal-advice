@@ -6,15 +6,10 @@ import Card from '../components/ui/Card';
 import Input from '../components/ui/Input';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
-<<<<<<< HEAD
 import FixedButton from '../components/ui/FixedButton';
 import { useToast, ToastContainer } from '../components/ui/Toast';
 import { makeAuthenticatedRequest } from '../lib/auth';
 import { API_ENDPOINTS } from '../config/api';
-=======
-import { useToast, ToastContainer } from '../components/ui/Toast';
-import axios from 'axios';
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 
 const QueryHistoryPage = () => {
   const { toasts, addToast, removeToast, showSuccess, showError, showWarning } = useToast();
@@ -24,10 +19,7 @@ const QueryHistoryPage = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDocument, setSelectedDocument] = useState('');
   const [dateFilter, setDateFilter] = useState('');
-<<<<<<< HEAD
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-=======
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 
   useEffect(() => {
     fetchQueryHistory();
@@ -40,28 +32,13 @@ const QueryHistoryPage = () => {
   const fetchQueryHistory = async () => {
     try {
       const user = JSON.parse(localStorage.getItem('user') || '{}');
-<<<<<<< HEAD
       
       if (!user.uid) {
-=======
-      const token = localStorage.getItem('token');
-      
-      if (!user.uid || !token) {
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
         setQueries([]);
         return;
       }
 
-<<<<<<< HEAD
       const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.HISTORY}?user_id=${user.uid}`);
-=======
-      const response = await axios.get(`http://localhost:8001/history?user_id=${user.uid}`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
-      });
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
 
       if (response.data && response.data.history) {
         const formattedQueries = response.data.history.map((item, index) => ({
@@ -69,11 +46,7 @@ const QueryHistoryPage = () => {
           query: item.query,
           doc_name: item.doc_name,
           response: item.response,
-<<<<<<< HEAD
           timestamp: item.timestamp ? new Date(item.timestamp).toISOString() : new Date().toISOString()
-=======
-          timestamp: item.timestamp ? new Date(item.timestamp.seconds * 1000).toISOString() : new Date().toISOString()
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
         }));
         setQueries(formattedQueries);
       } else {
@@ -139,7 +112,6 @@ const QueryHistoryPage = () => {
 
   if (loading) {
     return (
-<<<<<<< HEAD
       <>
         <FixedButton 
           isMenuOpen={isMenuOpen} 
@@ -162,19 +134,6 @@ const QueryHistoryPage = () => {
         onClick={() => setIsMenuOpen(!isMenuOpen)} 
       />
       <Layout>
-=======
-      <Layout>
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-white"></div>
-      </div>
-      <ToastContainer toasts={toasts} removeToast={removeToast} />
-    </Layout>
-  );
-  }
-
-  return (
-    <Layout>
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
       <div className="max-w-6xl mx-auto px-4 py-8">
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-white mb-2">Query History</h1>
@@ -348,15 +307,10 @@ const QueryHistoryPage = () => {
             </div>
           </Card>
         )}
-<<<<<<< HEAD
         </div>
         <ToastContainer toasts={toasts} removeToast={removeToast} />
       </Layout>
     </>
-=======
-      </div>
-    </Layout>
->>>>>>> 27c8004aea20ee88f0597a50a1df776d331fca06
   );
 };
 
