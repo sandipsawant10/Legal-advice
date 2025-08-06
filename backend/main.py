@@ -33,7 +33,7 @@ app.add_middleware(
 
 # Include routers
 app.include_router(health_router, tags=["Health"])
-app.include_router(auth_router, tags=["Authentication"])
+app.include_router(auth_router, prefix="/auth", tags=["Authentication"])
 app.include_router(document_router, tags=["Documents"])
 app.include_router(query_router, tags=["Queries"])
 app.include_router(user_router, tags=["User Profile"])

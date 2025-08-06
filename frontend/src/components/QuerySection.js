@@ -18,14 +18,8 @@ const QuerySection = ({ compact = false }) => {
 
   const fetchDocuments = useCallback(async () => {
     try {
-      const user = JSON.parse(localStorage.getItem('user') || '{}');
-      
-      if (!user.uid) {
-        setDocuments([]);
-        return;
-      }
-
-      const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.DOCUMENTS}?user_id=${user.uid}`);
+      // Backend extracts user_id from Firebase token, no need to pass as parameter
+      const response = await makeAuthenticatedRequest(API_ENDPOINTS.DOCUMENTS);
 
       if (response.data && response.data.documents) {
         const formattedDocs = response.data.documents.map(doc => ({

@@ -2,6 +2,7 @@
 Document management routes
 """
 import os
+import json
 import logging
 import tempfile
 from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Form
@@ -48,7 +49,30 @@ async def upload_document(
             sections = process_document(temp_file_path, is_pdf=True, user_id=user_id, doc_name=safe_filename)
             
             if not sections:
-                raise HTTPException(status_code=400, detail="Failed to extract text from PDF")
+                # Check if the PDF has any extractable text
+                import pdfplumber
+                try:
+                    with pdfplumber.open(temp_file_path) as pdf:
+                        total_text = ""
+                        for page in pdf.pages:
+                            page_text = page.extract_text() or ""
+                            total_text += page_text
+                        
+                        if not total_text.strip():
+                            raise HTTPException(
+                                status_code=400, 
+                                detail="PDF contains no extractable text. Please ensure the PDF has text content (not just images or scanned pages)."
+                            )
+                        else:
+                            raise HTTPException(
+                                status_code=400, 
+                                detail="Failed to process PDF text into sections. The document may have an unusual format."
+                            )
+                except Exception as pdf_error:
+                    raise HTTPException(
+                        status_code=400, 
+                        detail=f"Failed to extract text from PDF: {str(pdf_error)}"
+                    )
             
             # Upload to Firebase Storage
             file_url = FirebaseService.upload_file_to_storage(
@@ -67,13 +91,23 @@ async def upload_document(
                 "user_id": user_id
             }
             
-            doc_id = FirebaseService.store_document(user_id, safe_filename, document_data)
+            # Store document using Firebase-safe key (without .pdf extension for the key)
+            success = FirebaseService.store_document(user_id, safe_filename, document_data)
+            
+            if not success:
+                from config import is_firebase_initialized
+                if not is_firebase_initialized():
+                    raise HTTPException(
+                        status_code=500, 
+                        detail="Firebase not properly configured. Please check Firebase credentials and setup."
+                    )
+                else:
+                    raise HTTPException(status_code=500, detail="Failed to store document data")
             
             return format_response(
                 success=True,
                 message="Document uploaded and processed successfully",
                 data={
-                    "document_id": doc_id,
                     "filename": safe_filename,
                     "sections_count": len(sections),
                     "file_url": file_url
@@ -119,13 +153,21 @@ async def delete_document(
 async def get_documents(user_id: str = Depends(verify_token)):
     """Get user's documents"""
     try:
+        logger.info(f"🔍 GET DOCUMENTS - User ID received: {user_id}")
         documents = FirebaseService.get_user_documents(user_id)
+        logger.info(f"🔍 GET DOCUMENTS - Found {len(documents)} documents for user {user_id}")
         
-        return format_response(
+        response_data = format_response(
             success=True,
             message="Documents retrieved successfully",
             data={"documents": documents}
         )
+        
+        logger.info(f"🔍 GET DOCUMENTS - Response keys: {list(response_data.keys())}")
+        logger.info(f"🔍 GET DOCUMENTS - Data keys: {list(response_data.get('data', {}).keys())}")
+        logger.info(f"🔍 GET DOCUMENTS - Documents count in response: {len(response_data.get('data', {}).get('documents', []))}")
+        
+        return response_data
         
     except Exception as e:
         logger.error(f"Get documents error: {e}")

@@ -31,16 +31,13 @@ const QueryHistoryPage = () => {
 
   const fetchQueryHistory = async () => {
     try {
-      const user = JSON.parse(localStorage.getItem('user') || '{}');
-      
-      if (!user.uid) {
-        setQueries([]);
-        return;
-      }
-
-      const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.HISTORY}?user_id=${user.uid}`);
+      console.log('🔍 FRONTEND - Fetching query history...');
+      // Backend extracts user_id from Firebase token, no need to pass as parameter
+      const response = await makeAuthenticatedRequest(API_ENDPOINTS.HISTORY);
+      console.log('🔍 FRONTEND - Query history raw response:', response);
 
       if (response.data && response.data.history) {
+        console.log('🔍 FRONTEND - Found history in response.data.history:', response.data.history.length);
         const formattedQueries = response.data.history.map((item, index) => ({
           id: index + 1,
           query: item.query,
@@ -48,12 +45,15 @@ const QueryHistoryPage = () => {
           response: item.response,
           timestamp: item.timestamp ? new Date(item.timestamp).toISOString() : new Date().toISOString()
         }));
+        console.log('🔍 FRONTEND - Formatted queries:', formattedQueries);
         setQueries(formattedQueries);
       } else {
+        console.log('🔍 FRONTEND - No history found in response structure');
+        console.log('🔍 FRONTEND - Response structure:', Object.keys(response || {}));
         setQueries([]);
       }
     } catch (error) {
-      console.error('Error fetching query history:', error);
+      console.error('🔍 FRONTEND - Error fetching query history:', error);
       setQueries([]);
       showError('Failed to load query history. Please try again.');
     } finally {

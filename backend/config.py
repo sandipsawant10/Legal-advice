@@ -27,26 +27,39 @@ def initialize_firebase():
         except ValueError:
             # Firebase not initialized, proceed with initialization
             if os.path.exists("firebase_credentials.json"):
-                cred = credentials.Certificate("firebase_credentials.json")
-                firebase_admin.initialize_app(cred, {
-                    'databaseURL': 'https://hostelease-bb467-default-rtdb.firebaseio.com/',
-                    'storageBucket': 'hostelease-bb467.firebasestorage.app'
-                })
-                print("Firebase initialized with firebase_credentials.json")
-                firebase_initialized = True
-                return True
+                try:
+                    cred = credentials.Certificate("firebase_credentials.json")
+                    firebase_admin.initialize_app(cred, {
+                        'databaseURL': 'https://hostelease-bb467-default-rtdb.firebaseio.com/',
+                        'storageBucket': 'hostelease-bb467.firebasestorage.app'
+                    })
+                    print("Firebase initialized with firebase_credentials.json")
+                    firebase_initialized = True
+                    return True
+                except Exception as cred_error:
+                    print(f"Error with firebase_credentials.json: {cred_error}")
+                    print("Please check if your Firebase credentials are valid")
+                    firebase_initialized = False
+                    return False
             elif os.path.exists("firebase-service-account.json"):
-                cred = credentials.Certificate("firebase-service-account.json")
-                firebase_admin.initialize_app(cred, {
-                    'databaseURL': 'https://hostelease-bb467-default-rtdb.firebaseio.com/',
-                    'storageBucket': 'hostelease-bb467.firebasestorage.app'
-                })
-                print("Firebase initialized with service account file")
-                firebase_initialized = True
-                return True
+                try:
+                    cred = credentials.Certificate("firebase-service-account.json")
+                    firebase_admin.initialize_app(cred, {
+                        'databaseURL': 'https://hostelease-bb467-default-rtdb.firebaseio.com/',
+                        'storageBucket': 'hostelease-bb467.firebasestorage.app'
+                    })
+                    print("Firebase initialized with service account file")
+                    firebase_initialized = True
+                    return True
+                except Exception as cred_error:
+                    print(f"Error with firebase-service-account.json: {cred_error}")
+                    print("Please check if your Firebase credentials are valid")
+                    firebase_initialized = False
+                    return False
             else:
                 print("WARNING: No Firebase credentials file found (firebase_credentials.json or firebase-service-account.json)")
-                print("Firebase Admin SDK features will be limited")
+                print("Please create a valid Firebase credentials file to enable Firebase storage")
+                print("Template available at: firebase_credentials_template.json")
                 firebase_initialized = False
                 return False
     except Exception as e:

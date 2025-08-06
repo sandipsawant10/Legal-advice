@@ -53,8 +53,13 @@ const LoginPage = () => {
       
       console.log('Backend response:', response.data);
       
-      // Store user data (no longer storing token in localStorage)
-      localStorage.setItem('user', JSON.stringify(response.data));
+      // Store user data but preserve the Firebase UID
+      // Use the Firebase UID instead of the backend UID for consistency
+      const userData = {
+        ...response.data.data,
+        uid: user.uid  // Override with Firebase UID
+      };
+      localStorage.setItem('user', JSON.stringify(userData));
       
       // Small delay to ensure auth state is properly updated
       setTimeout(() => {

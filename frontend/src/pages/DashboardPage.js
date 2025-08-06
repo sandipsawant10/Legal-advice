@@ -41,7 +41,7 @@ const DashboardPage = () => {
         const startTime = Date.now();
 
         const response = await makeAuthenticatedRequest(
-          `${API_ENDPOINTS.HISTORY}?user_id=${user.uid}&limit=20`
+          `${API_ENDPOINTS.HISTORY}?limit=20`
         );
 
         const fetchTime = Date.now() - startTime;
@@ -147,7 +147,7 @@ const DashboardPage = () => {
       title: 'Upload Document',
       description: 'Upload a new insurance policy document',
       icon: Upload,
-      link: '/documents/upload',
+      link: '/upload',
       color: 'bg-blue-500/20 border-blue-400/30'
     },
     {

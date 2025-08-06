@@ -21,18 +21,22 @@ const QueryPage = () => {
 
   const fetchDocuments = useCallback(async () => {
     try {
-      const user = JSON.parse(localStorage.getItem('user') || '{}');
-      
-      if (!user.uid) {
-        setDocuments([]);
-        return;
+      // Backend extracts user_id from Firebase token, no need to pass as parameter
+      const response = await makeAuthenticatedRequest(API_ENDPOINTS.DOCUMENTS);
+
+      // Handle different response structures
+      let documentsArray = [];
+      if (response && response.data && response.data.documents) {
+        documentsArray = response.data.documents;
+      } else if (response && Array.isArray(response.documents)) {
+        documentsArray = response.documents;
+      } else if (response && Array.isArray(response)) {
+        documentsArray = response;
       }
 
-      const response = await makeAuthenticatedRequest(`${API_ENDPOINTS.DOCUMENTS}?user_id=${user.uid}`);
-
-      if (response.data && response.data.documents) {
-        const formattedDocs = response.data.documents.map(doc => ({
-          name: doc.doc_name,
+      if (Array.isArray(documentsArray) && documentsArray.length > 0) {
+        const formattedDocs = documentsArray.map(doc => ({
+          name: doc.filename || doc.doc_name,
           sections: doc.sections ? doc.sections.length : 0
         }));
         setDocuments(formattedDocs);

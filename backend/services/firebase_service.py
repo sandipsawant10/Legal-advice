@@ -14,6 +14,15 @@ class FirebaseService:
     """Service class for Firebase operations"""
     
     @staticmethod
+    def _get_firebase_safe_key(doc_name: str) -> str:
+        """Convert document name to Firebase-safe key"""
+        # Remove .pdf extension for Firebase key
+        firebase_key = doc_name.replace('.pdf', '') if doc_name.endswith('.pdf') else doc_name
+        # Remove Firebase-forbidden characters: . # $ [ ] /
+        firebase_key = firebase_key.replace('.', '_').replace('#', '_').replace('$', '_').replace('[', '_').replace(']', '_').replace('/', '_')
+        return firebase_key
+    
+    @staticmethod
     def get_db_ref():
         """Get database reference with error handling"""
         try:
@@ -82,7 +91,8 @@ class FirebaseService:
             if not db_ref:
                 return False
             
-            doc_ref = db_ref.child("users").child(user_id).child("documents").child(doc_name)
+            firebase_key = FirebaseService._get_firebase_safe_key(doc_name)
+            doc_ref = db_ref.child("users").child(user_id).child("documents").child(firebase_key)
             doc_ref.set(doc_data)
             return True
             
@@ -101,7 +111,8 @@ class FirebaseService:
             if not db_ref:
                 return None
             
-            doc_ref = db_ref.child("users").child(user_id).child("documents").child(doc_name)
+            firebase_key = FirebaseService._get_firebase_safe_key(doc_name)
+            doc_ref = db_ref.child("users").child(user_id).child("documents").child(firebase_key)
             return doc_ref.get()
             
         except Exception as e:
@@ -123,12 +134,16 @@ class FirebaseService:
             docs_data = docs_ref.get() or {}
             
             documents = []
-            for doc_name, doc_data in docs_data.items():
+            for doc_key, doc_data in docs_data.items():
                 documents.append({
-                    "doc_name": doc_data.get("doc_name", doc_name),
+                    "doc_name": doc_data.get("filename", doc_key),
+                    "filename": doc_data.get("filename", doc_key),
+                    "original_filename": doc_data.get("original_filename", doc_key),
                     "sections": doc_data.get("sections", []),
-                    "timestamp": doc_data.get("timestamp"),
-                    "file_url": doc_data.get("file_url")
+                    "timestamp": doc_data.get("upload_timestamp", doc_data.get("timestamp", "")),
+                    "upload_timestamp": doc_data.get("upload_timestamp", doc_data.get("timestamp", "")),
+                    "file_url": doc_data.get("file_url"),
+                    "user_id": doc_data.get("user_id")
                 })
             
             # Sort by timestamp (newest first)
@@ -150,18 +165,22 @@ class FirebaseService:
             if not db_ref:
                 return False
             
+            firebase_key = FirebaseService._get_firebase_safe_key(doc_name)
+            
             # Get document data first
-            doc_ref = db_ref.child("users").child(user_id).child("documents").child(doc_name)
+            doc_ref = db_ref.child("users").child(user_id).child("documents").child(firebase_key)
             doc_data = doc_ref.get()
             
             if not doc_data:
                 return False
             
-            # Delete from Firebase Storage
+            # Delete from Firebase Storage (use original filename for storage)
             bucket = FirebaseService.get_storage_bucket()
             if bucket and doc_data.get("file_url"):
                 try:
-                    blob_name = f"documents/{user_id}/{doc_name}.pdf"
+                    # Use the original filename stored in doc_data for storage deletion
+                    original_filename = doc_data.get("filename", doc_name)
+                    blob_name = f"documents/{user_id}/{original_filename}"
                     blob = bucket.blob(blob_name)
                     blob.delete()
                 except Exception as e:
@@ -194,7 +213,8 @@ class FirebaseService:
             if not bucket:
                 return None
             
-            blob_name = f"documents/{user_id}/{doc_name}.pdf"
+            # doc_name already includes .pdf extension, don't add it again
+            blob_name = f"documents/{user_id}/{doc_name}"
             blob = bucket.blob(blob_name)
             blob.upload_from_filename(file_path)
             
@@ -210,25 +230,30 @@ class FirebaseService:
             return None
     
     @staticmethod
-    def store_query(user_id: str, query_data: Dict[str, Any]) -> bool:
-        """Store query and response in Firebase"""
+    def store_query(user_id: str, query_data: Dict[str, Any]) -> str:
+        """Store query and response in Firebase and return query_id"""
         try:
             db_ref = FirebaseService.get_db_ref()
             if not db_ref:
-                return False
+                return None
             
             import uuid
             query_id = str(uuid.uuid4())
+            
+            # Add timestamp if not present
+            if "timestamp" not in query_data:
+                query_data["timestamp"] = FirebaseService.get_current_timestamp()
+            
             query_ref = db_ref.child("users").child(user_id).child("queries").child(query_id)
             query_ref.set(query_data)
-            return True
+            return query_id
             
         except Exception as e:
             if is_credential_error(str(e)):
                 logger.warning(f"Firebase credential error storing query: {e}")
             else:
                 logger.error(f"Error storing query: {e}")
-            return False
+            return None
     
     @staticmethod
     def get_user_queries(user_id: str, doc_name: str = None, start_date: str = None, limit: int = 50) -> List[Dict[str, Any]]:

@@ -4,8 +4,8 @@ export const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8
 // API Endpoints
 export const API_ENDPOINTS = {
   // Authentication
-  LOGIN: `${API_BASE_URL}/login`,
-  REGISTER: `${API_BASE_URL}/register`,
+  LOGIN: `${API_BASE_URL}/auth/login`,
+  REGISTER: `${API_BASE_URL}/auth/register`,
   
   // Documents
   DOCUMENTS: `${API_BASE_URL}/documents`,
@@ -15,7 +15,7 @@ export const API_ENDPOINTS = {
   
   // Query
   PROCESS_QUERY: `${API_BASE_URL}/process_query`,
-  HISTORY: `${API_BASE_URL}/history`,
+  HISTORY: `${API_BASE_URL}/query_history`,
   
   // Profile
   PROFILE: `${API_BASE_URL}/profile`,

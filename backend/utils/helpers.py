@@ -118,10 +118,29 @@ def is_credential_error(error_str: str) -> bool:
     return any(indicator.lower() in error_lower for indicator in credential_indicators)
 
 def sanitize_filename(filename: str) -> str:
-    """Sanitize filename for safe storage"""
-    # Remove or replace unsafe characters
-    safe_chars = re.sub(r'[^\w\-_\.]', '_', filename)
-    return safe_chars
+    """Sanitize filename for safe storage and Firebase keys"""
+    # Remove file extension for processing
+    name, ext = filename.rsplit('.', 1) if '.' in filename else (filename, '')
+    
+    # Replace Firebase-forbidden characters: . # $ [ ] / and other unsafe characters
+    # Keep alphanumeric characters, hyphens, and underscores
+    safe_name = re.sub(r'[^a-zA-Z0-9\-_]', '_', name)
+    
+    # Remove multiple consecutive underscores
+    safe_name = re.sub(r'_+', '_', safe_name)
+    
+    # Remove leading/trailing underscores
+    safe_name = safe_name.strip('_')
+    
+    # Ensure the name is not empty
+    if not safe_name:
+        safe_name = "document"
+    
+    # Reconstruct with extension if it existed
+    if ext:
+        return f"{safe_name}.{ext}"
+    else:
+        return safe_name
 
 def validate_pdf_file(filename: str) -> bool:
     """Validate if file is a PDF"""

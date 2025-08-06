@@ -25,7 +25,9 @@ async def verify_token(credentials: HTTPAuthorizationCredentials = Depends(secur
                     check_revoked=False, 
                     clock_skew_seconds=60
                 )
-                return decoded_token["uid"]
+                user_id = decoded_token["uid"]
+                logger.info(f"🔍 VERIFY_TOKEN - Firebase Admin SDK returned user ID: {user_id}")
+                return user_id
             except Exception as firebase_error:
                 logger.warning(f"Firebase Admin SDK verification failed: {firebase_error}")
                 
@@ -44,6 +46,7 @@ async def verify_token(credentials: HTTPAuthorizationCredentials = Depends(secur
             raise HTTPException(status_code=401, detail="Invalid token format")
         
         user_id = get_user_id_from_token_data(token_data)
+        logger.info(f"🔍 VERIFY_TOKEN - Fallback method returned user ID: {user_id}")
         
         if not user_id:
             raise HTTPException(status_code=401, detail="Invalid token: no user ID found")

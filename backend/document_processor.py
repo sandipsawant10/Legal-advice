@@ -54,6 +54,14 @@ def split_base64(data, max_size=1_000_000):
         chunks.append(data[i:i + max_size])
     return chunks
 
+def get_firebase_safe_key(doc_name: str) -> str:
+    """Convert document name to Firebase-safe key"""
+    # Remove .pdf extension for Firebase key
+    firebase_key = doc_name.replace('.pdf', '') if doc_name.endswith('.pdf') else doc_name
+    # Remove Firebase-forbidden characters: . # $ [ ] /
+    firebase_key = firebase_key.replace('.', '_').replace('#', '_').replace('$', '_').replace('[', '_').replace(']', '_').replace('/', '_')
+    return firebase_key
+
 def process_document(document_content, is_pdf=False, user_id="test_user", doc_name="test_doc"):
     """Process document, store PDF and sections in Firebase Realtime Database with splitting for >1 MB."""
     try:
@@ -62,6 +70,9 @@ def process_document(document_content, is_pdf=False, user_id="test_user", doc_na
         if not db_ref:
             print("Warning: Database not available, processing document without storage")
             # Continue with text processing even if database is not available
+        
+        # Get Firebase-safe key for database operations
+        firebase_safe_key = get_firebase_safe_key(doc_name)
         
         if is_pdf:
             file_size_mb = os.path.getsize(document_content) / (1024 * 1024)
@@ -78,21 +89,21 @@ def process_document(document_content, is_pdf=False, user_id="test_user", doc_na
                 try:
                     if len(pdf_base64) > 1_000_000:
                         chunks = split_base64(pdf_base64)
-                        doc_ref = db_ref.child("users").child(user_id).child("documents").child(doc_name)
+                        doc_ref = db_ref.child("users").child(user_id).child("documents").child(firebase_safe_key)
                         doc_ref.set({
                             "name": doc_name,
                             "chunk_count": len(chunks),
                             "uploaded_at": {"timestamp": "server_timestamp"}
                         })
                         for i, chunk in enumerate(chunks):
-                            chunk_ref = db_ref.child("users").child(user_id).child("documents").child(f"{doc_name}_chunk_{i}")
+                            chunk_ref = db_ref.child("users").child(user_id).child("documents").child(f"{firebase_safe_key}_chunk_{i}")
                             chunk_ref.set({
                                 "data": chunk,
                                 "chunk_index": i,
                                 "total_chunks": len(chunks)
                             })
                     else:
-                        doc_ref = db_ref.child("users").child(user_id).child("documents").child(doc_name)
+                        doc_ref = db_ref.child("users").child(user_id).child("documents").child(firebase_safe_key)
                         doc_ref.set({
                             "name": doc_name,
                             "data": pdf_base64,
@@ -112,11 +123,14 @@ def process_document(document_content, is_pdf=False, user_id="test_user", doc_na
         if db_ref:
             try:
                 for section in sections:
-                    section_ref = db_ref.child("users").child(user_id).child("sections").child(section["section_id"])
+                    # Create Firebase-safe section ID
+                    safe_section_id = f"{firebase_safe_key}_{section['section_id']}"
+                    section_ref = db_ref.child("users").child(user_id).child("sections").child(safe_section_id)
                     section_ref.set({
                         "section_id": section["section_id"],
                         "text": section["text"],
-                        "doc_name": doc_name
+                        "doc_name": doc_name,
+                        "firebase_doc_key": firebase_safe_key
                     })
             except Exception as db_error:
                 print(f"Section storage error: {db_error}")
