@@ -52,31 +52,31 @@ async def process_query(
         raise HTTPException(status_code=500, detail=f"Query processing failed: {str(e)}")
 
 @router.get("/query_history", response_model=APIResponse)
-async def get_query_history(user_id: str = Depends(verify_token)):
+async def get_query_history(user_id: str = Depends(verify_token), limit: int = 50):
     """Get user's query history"""
-    try:
-        queries = FirebaseService.get_user_queries(user_id)
-        
-        return format_response(
-            message="Query history retrieved successfully",
-            user_id=user_id,
-            data={"queries": queries}
-        )
-        
-    except Exception as e:
-        logger.error(f"Get query history error: {e}")
-        raise HTTPException(status_code=500, detail=f"Failed to retrieve query history: {str(e)}")
-
-@router.get("/history")
-async def get_history(user_id: str, limit: int = 20):
-    """Get user's query history (alternative endpoint for testing)"""
     try:
         queries = FirebaseService.get_user_queries(user_id, limit=limit)
         
         return format_response(
             message="Query history retrieved successfully",
             user_id=user_id,
-            data={"queries": queries}
+            data={"history": queries}  # Changed from "queries" to "history" to match frontend expectation
+        )
+        
+    except Exception as e:
+        logger.error(f"Get query history error: {e}")
+        raise HTTPException(status_code=500, detail=f"Failed to retrieve query history: {str(e)}")
+
+@router.get("/history", response_model=APIResponse)
+async def get_history(user_id: str = Depends(verify_token), limit: int = 20):
+    """Get user's query history (alternative endpoint for dashboard)"""
+    try:
+        queries = FirebaseService.get_user_queries(user_id, limit=limit)
+        
+        return format_response(
+            message="Query history retrieved successfully",
+            user_id=user_id,
+            data={"history": queries}  # Changed from "queries" to "history" to match frontend expectation
         )
         
     except Exception as e:

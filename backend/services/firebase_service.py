@@ -261,10 +261,13 @@ class FirebaseService:
         try:
             db_ref = FirebaseService.get_db_ref()
             if not db_ref:
+                logger.warning("No database reference available for queries")
                 return []
             
             queries_ref = db_ref.child("users").child(user_id).child("queries")
             queries_data = queries_ref.get() or {}
+            
+            logger.info(f"Found {len(queries_data)} total queries for user {user_id}")
             
             history = []
             for query_id, query_data in queries_data.items():
@@ -283,7 +286,10 @@ class FirebaseService:
                     except:
                         continue
                 
-                history.append(query_data)
+                # Add query_id to the data
+                query_data_with_id = dict(query_data)
+                query_data_with_id['query_id'] = query_id
+                history.append(query_data_with_id)
             
             # Sort by timestamp (newest first) and apply limit
             history.sort(key=lambda x: x.get("timestamp", ""), reverse=True)
@@ -291,6 +297,7 @@ class FirebaseService:
             if limit and limit > 0:
                 history = history[:limit]
             
+            logger.info(f"Returning {len(history)} queries after filtering and limiting")
             return history
             
         except Exception as e:

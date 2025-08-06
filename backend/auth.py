@@ -17,6 +17,8 @@ async def verify_token(credentials: HTTPAuthorizationCredentials = Depends(secur
     Falls back to JWT payload decoding if Firebase Admin SDK fails
     """
     try:
+        logger.info(f"🔍 AUTH - Received token for verification, length: {len(credentials.credentials) if credentials.credentials else 0}")
+        
         if is_firebase_initialized():
             try:
                 # Try Firebase Admin SDK verification first
@@ -26,7 +28,8 @@ async def verify_token(credentials: HTTPAuthorizationCredentials = Depends(secur
                     clock_skew_seconds=60
                 )
                 user_id = decoded_token["uid"]
-                logger.info(f"🔍 VERIFY_TOKEN - Firebase Admin SDK returned user ID: {user_id}")
+                logger.info(f"🔍 AUTH - Firebase Admin SDK returned user ID: {user_id}")
+                logger.info(f"🔍 AUTH - Token email: {decoded_token.get('email', 'No email')}")
                 return user_id
             except Exception as firebase_error:
                 logger.warning(f"Firebase Admin SDK verification failed: {firebase_error}")
@@ -46,7 +49,8 @@ async def verify_token(credentials: HTTPAuthorizationCredentials = Depends(secur
             raise HTTPException(status_code=401, detail="Invalid token format")
         
         user_id = get_user_id_from_token_data(token_data)
-        logger.info(f"🔍 VERIFY_TOKEN - Fallback method returned user ID: {user_id}")
+        logger.info(f"🔍 AUTH - Fallback method returned user ID: {user_id}")
+        logger.info(f"🔍 AUTH - Token email from fallback: {token_data.get('email', 'No email')}")
         
         if not user_id:
             raise HTTPException(status_code=401, detail="Invalid token: no user ID found")

@@ -37,48 +37,42 @@ const DashboardPage = () => {
           return;
         }
 
-        console.log('Fetching dashboard data for user:', user.uid);
+        console.log('🔍 DASHBOARD - User from localStorage:', user);
+        console.log('🔍 DASHBOARD - User UID:', user.uid);
+        console.log('🔍 DASHBOARD - Fetching dashboard data for user:', user.uid);
         const startTime = Date.now();
 
+        // Use the new dedicated dashboard endpoint
         const response = await makeAuthenticatedRequest(
-          `${API_ENDPOINTS.HISTORY}?limit=20`
+          API_ENDPOINTS.DASHBOARD_STATS
         );
 
         const fetchTime = Date.now() - startTime;
-        console.log(`Dashboard data fetch took ${fetchTime}ms`);
+        console.log(`🔍 DASHBOARD - Dashboard data fetch took ${fetchTime}ms`);
+        console.log('🔍 DASHBOARD - API Response:', response);
 
         if (response.ok) {
-          const data = response.data;
-          console.log('Dashboard data received:', data);
+          console.log('🔍 DASHBOARD - Full response received:', response.data);
           
-          const history = data.history || [];
+          // The backend response is nested: response.data.data contains the actual dashboard data
+          const dashboardData = response.data.data;
+          console.log('🔍 DASHBOARD - Dashboard data extracted:', dashboardData);
           
-          // Calculate stats from real data
-          const totalQueries = history.length;
-          const uniqueDocuments = [...new Set(history.map(item => item.doc_name))].length;
-          
-          // Get recent activity from history
-          const recentActivity = history.slice(0, 5).map(item => ({
-            type: 'query',
-            text: `Asked: "${item.query.substring(0, 50)}${item.query.length > 50 ? '...' : ''}"`,
-            time: item.timestamp ? new Date(item.timestamp.seconds * 1000).toLocaleDateString() : 'Recently',
-            doc_name: item.doc_name
-          }));
-
-          // Calculate accuracy rate based on successful responses
-          const successfulQueries = history.filter(item => 
-            item.response && item.response.decision !== 'unknown'
-          ).length;
-          const accuracyRate = totalQueries > 0 ? Math.round((successfulQueries / totalQueries) * 100) : 0;
-
+          // Extract the stats from the nested data
           setStats({
-            totalDocuments: uniqueDocuments,
-            totalQueries: totalQueries,
-            recentActivity: recentActivity,
-            accuracyRate: accuracyRate
+            totalDocuments: dashboardData.totalDocuments || 0,
+            totalQueries: dashboardData.totalQueries || 0,
+            recentActivity: dashboardData.recentActivity || [],
+            accuracyRate: dashboardData.accuracyRate || 0
+          });
+          console.log('🔍 DASHBOARD - Stats set:', {
+            totalDocuments: dashboardData.totalDocuments || 0,
+            totalQueries: dashboardData.totalQueries || 0,
+            recentActivity: dashboardData.recentActivity || [],
+            accuracyRate: dashboardData.accuracyRate || 0
           });
         } else {
-          console.error('Failed to fetch dashboard data:', response.status, response.statusText);
+          console.error('🔍 DASHBOARD - Failed to fetch dashboard data:', response);
           setError('Failed to load dashboard data');
           // Set default values on error
           setStats({
@@ -89,7 +83,7 @@ const DashboardPage = () => {
           });
         }
       } catch (error) {
-        console.error('Error fetching dashboard data:', error);
+        console.error('🔍 DASHBOARD - Error fetching dashboard data:', error);
         setError('Failed to load dashboard data');
         // Set default values on error
         setStats({

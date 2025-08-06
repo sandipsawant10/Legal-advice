@@ -14,6 +14,8 @@ from routes.auth_routes import router as auth_router
 from routes.document_routes import router as document_router
 from routes.query_routes import router as query_router
 from routes.user_routes import router as user_router
+from routes.dashboard_routes import router as dashboard_router
+from routes.test_routes import router as test_router
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -37,6 +39,8 @@ app.include_router(auth_router, prefix="/auth", tags=["Authentication"])
 app.include_router(document_router, tags=["Documents"])
 app.include_router(query_router, tags=["Queries"])
 app.include_router(user_router, tags=["User Profile"])
+app.include_router(dashboard_router, tags=["Dashboard"])
+app.include_router(test_router, tags=["Test"])
 
 if __name__ == "__main__":
     import uvicorn

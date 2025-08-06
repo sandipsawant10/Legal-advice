@@ -48,11 +48,15 @@ export const getCurrentUserToken = async (forceRefresh = false, retryCount = 0) 
 // Make authenticated API request with smart token management
 export const makeAuthenticatedRequest = async (url, options = {}, retryCount = 0) => {
   try {
+    console.log('🔍 AUTH - Making authenticated request to:', url);
+    
     // Always get a fresh token to avoid stale token issues
     let token;
     try {
       token = await getCurrentUserToken(false);
+      console.log('🔍 AUTH - Token obtained, length:', token.length);
     } catch (tokenError) {
+      console.error('🔍 AUTH - Token retrieval failed:', tokenError);
       // If token retrieval fails with JWT signature error, try force refresh
       if (tokenError.message && tokenError.message.includes('Invalid JWT Signature') && retryCount < 1) {
         console.log('Token retrieval failed with JWT error, retrying with force refresh...');
@@ -71,6 +75,9 @@ export const makeAuthenticatedRequest = async (url, options = {}, retryCount = 0
         'Content-Type': 'application/json'
       }
     });
+
+    console.log('🔍 AUTH - Response status:', response.status);
+    console.log('🔍 AUTH - Response ok:', response.ok);
 
     // If 401, try once more with force refreshed token
     if (response.status === 401) {
