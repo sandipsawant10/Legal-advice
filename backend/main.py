@@ -16,6 +16,7 @@ from routes.query_routes import router as query_router
 from routes.user_routes import router as user_router
 from routes.dashboard_routes import router as dashboard_router
 from routes.test_routes import router as test_router
+from routes.hackrx_routes import router as hackrx_router
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -33,6 +34,41 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Root endpoint for hackathon evaluator
+@app.get("/")
+async def root():
+    """Root endpoint - API information"""
+    return {
+        "message": "InsureBuddy API",
+        "version": "1.0.0",
+        "status": "active",
+        "endpoints": {
+            "health": "/health",
+            "auth": "/auth/*",
+            "documents": "/documents",
+            "upload": "/upload_document",
+            "query": "/process_query",
+            "dashboard": "/dashboard/stats"
+        }
+    }
+
+@app.post("/")
+async def root_post():
+    """Root POST endpoint for hackathon evaluator"""
+    return {
+        "message": "InsureBuddy API - POST endpoint",
+        "version": "1.0.0",
+        "status": "active",
+        "timestamp": "2025-01-08T21:21:00Z",
+        "capabilities": [
+            "document_upload",
+            "document_processing", 
+            "natural_language_queries",
+            "user_authentication",
+            "dashboard_analytics"
+        ]
+    }
+
 # Include routers
 app.include_router(health_router, tags=["Health"])
 app.include_router(auth_router, prefix="/auth", tags=["Authentication"])
@@ -41,6 +77,7 @@ app.include_router(query_router, tags=["Queries"])
 app.include_router(user_router, tags=["User Profile"])
 app.include_router(dashboard_router, tags=["Dashboard"])
 app.include_router(test_router, tags=["Test"])
+app.include_router(hackrx_router, tags=["HackRX Challenge"])
 
 if __name__ == "__main__":
     import uvicorn

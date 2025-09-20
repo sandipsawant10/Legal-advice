@@ -25,13 +25,8 @@ const DocumentsPage = () => {
         console.log('🔍 FRONTEND - Raw response:', response);
         
         // Handle different response structures
-        // The makeAuthenticatedRequest wraps the backend response in { ok: true, data: backendResponse }
-        // Backend response structure: { message, user_id, data: { documents: [...] } }
         let documentsArray = [];
-        if (response && response.data && response.data.data && response.data.data.documents) {
-          documentsArray = response.data.data.documents;
-          console.log('🔍 FRONTEND - Found documents in response.data.data.documents:', documentsArray.length);
-        } else if (response && response.data && response.data.documents) {
+        if (response && response.data && response.data.documents) {
           documentsArray = response.data.documents;
           console.log('🔍 FRONTEND - Found documents in response.data.documents:', documentsArray.length);
         } else if (response && Array.isArray(response.documents)) {
@@ -43,12 +38,6 @@ const DocumentsPage = () => {
         } else {
           console.log('🔍 FRONTEND - No documents found in response structure');
           console.log('🔍 FRONTEND - Response structure:', Object.keys(response || {}));
-          if (response && response.data) {
-            console.log('🔍 FRONTEND - Response.data structure:', Object.keys(response.data || {}));
-            if (response.data.data) {
-              console.log('🔍 FRONTEND - Response.data.data structure:', Object.keys(response.data.data || {}));
-            }
-          }
         }
         
         if (Array.isArray(documentsArray) && documentsArray.length > 0) {
